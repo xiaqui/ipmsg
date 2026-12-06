@@ -1,24 +1,24 @@
 # GitHub Releasesへの署名APK直接添付手順
 
-更新: 2026-10-17 JST
+更新: 2026-12-06 JST
 
-GitHub Actions Artifactの容量制限に依存せず、同一ジョブでAndroidの検査、署名APK生成、GitHub Release添付、再取得照合まで完結させる共通手順。最初は必ず `prerelease` とし、Google Drive等の既存配布先は別工程で明示的に扱う。
+Androidの検証と正式署名は別のrunnerで実行する。検証済みのAPK一つだけを同じrunの短期Artifact（保持1日）で渡し、署名jobで正式署名してReleaseに直接添付する。最初は必ず `prerelease` とし、Google Drive等の既存配布先は別工程で明示的に扱う。
 
 ## 適用条件
 
-- 既存のunit test、Lint、assemble、署名設定を変更せず前段で成功させる。
-- 通常のPR／build workflowは `permissions: contents: read` とする。Release専用workflowだけ `contents: write` を付与し、その同一job内でbuildからRelease検証まで完結させる。Release作成時は `GITHUB_TOKEN` を `GH_TOKEN` として使う。
+- 前段で正式鍵を使わずunit test、Lint、assembleDebugを成功させる。
+- 通常のPR／build workflowは `permissions: contents: read` とする。Releaseの署名・公開jobだけに `contents: write` を付与する。Release作成時は `GITHUB_TOKEN` を `GH_TOKEN` として使う。
 - Keystore、パスワード、tokenをRelease、ログ、provenanceへ書かない。
 - pull requestではRelease workflowを動かさない。手動実行はmain refだけを許可し、またはmainへの一度限りの識別済みpushだけで作る。
 - APKのpackage、minSdk、署名証明書、SHA-256をRelease作成前に検査する。
 
 ## 共通フロー
 
-1. 既存コマンドでunit test、Lint、assembleを実行する。
+1. mainの検証jobでunit test、Lint、assembleを行い、APKだけを次のjobに渡す。署名jobはソースをcheckoutせず、apksignerで正式署名する。中間Artifactの容量不足時は署名前に停止する。
 2. `apksigner verify --verbose --print-certs` を実行し、Keystoreから算出した証明書SHA-256と一致させる。
 3. `aapt dump badging` でapplicationIdとminSdkを照合する。
 4. 配布名へコピーし、`SHA256SUMS` とsource SHA/run IDを含む `provenance.txt` を作る。
-5. `gh release create --draft --prerelease` にAPKと検査記録を直接渡す。`actions/upload-artifact` は経由せず、この時点では公開しない。
+5. `gh release create --draft --prerelease` にAPKと検査記録を直接渡す。正式署名済みAPKはReleaseにのみ添付する。
 6. 同じジョブでdraft assetを認証付きで再取得し、サイズとSHA-256をローカル生成物に一致させ、`apksigner` で署名証明書もKeystoreと再照合する。
 7. 全検査成功後だけdraftを解除してprereleaseとして公開する。失敗時は未検証APKをdraftのまま非公開に保つ。
 8. Release ID、tag、asset ID、source SHA、run ID、APKサイズ、SHA-256を進捗書へ記録する。
