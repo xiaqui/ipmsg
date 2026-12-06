@@ -1,3 +1,14 @@
+# PR #41 倫の追加確認結果（2026-12-06 JST）
+
+**P2の再署名経路を検証済み。Draftのまま再審査へ返す。** 審査対象 `50090245859129f3329998b31d44decaf1818598` から指示追加時点 `a5dd8021c5eaa0e893ee71f1b4da4be32a99a96e` まではTASK.mdのみの差分。今回も文書のみ更新し、製品・workflowは同じため既存CIを採用。
+
+- [成功済み debug artifact](https://github.com/xiaqui/ipmsg/actions/runs/47637990988/artifacts/15982487981) を再利用。run `47637990988`、artifact `15982487981`、PR head `5009024`、artifact内のPR用ビルドSHA `ed0f529a83f5522e0fa7d2b7b407f48071151bbe`。取得ZIPのSHA-256をGitHubのartifact digestと照合し、展開したAPKも同梱SHA256SUMSと一致。
+- Android SDK Build-Tools 35.0.0を使用。Release workflowの `Sign verified candidate` のrunブロックを取り出し、使い捨てRSA/JKS鍵を入力してそのまま実行。入出力とも `apksigner verify --verbose --print-certs --min-sdk-version 23` 成功。v1/v2とも有効、署名者は前後とも1名。旧debug証明書 SHA-256 `42dac5a76fa71c9f2c7aae138f44027cd69aede52ce229df4829c4197788ed97` は出力に残らず、新規証明書 SHA-256 `714d8ed160e0a9d6a3999a4ec7175493ee03e07d6ef561ffe70e47cae05f0f94` が鍵から算出した値と一致。
+- `aapt dump badging` の全出力が入出力で一致。applicationId `com.xiaqui.ipmsg`、minSdk 23、versionName 0.6.0、versionCode 7。APK SHA-256は入力 `8b32b762950840379ccee7494e3c751346a78c19c0aa01dab0d5ed3ff17e9b6b`、再署名後 `a03411f060421f0bccc53bae99e2d3720dc3bbb0f6e9c254ad95de3e729c929b`。
+- 独立担当は Codex のレビュー担当 `review`。初回対象 `8b4d35e03c15162825528d215d6b2581dafff98c`、再確認対象 `454c00651b182d175fb207a5fe18421d745902c5`。P2の旧DB移行・返信とチェック初期化の回帰不足、および中間Artifact容量依存の記録不足は、回帰試験・配送手順追記で解消を確認済み。今回の倫の再署名P2は上記の実行証跡を提出。正式鍵の保管scope・実機検収は未確認。正式鍵使用・Release公開・merge・設定変更の実績なし。
+
+---
+
 # v0.6.0 / code 7　倫の品質審査用（2026-12-06 JST）
 
 [Draft PR #41](https://github.com/xiaqui/ipmsg/pull/41)、branch `work/ipmsg-060`。基準main `0c6195253e34ba0a320a9a2f756b47abd75edef5`、試験対象 `454c00651b182d175fb207a5fe18421d745902c5`。着手時の最新公開Android版は0.5.1-preview。版付きRelease一覧に0.6.0はなかった。
