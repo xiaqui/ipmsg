@@ -177,11 +177,12 @@ class MainActivity : Activity() {
         if(selected.isEmpty()) { toast("宛先を選んでください");return }
         val targets=selected.toSet()
         val labels=targets.map { id -> if(id==self) name()+"（自分）" else store.peers().find { it.id==id }?.name ?: id }
-        AlertDialog.Builder(this).setTitle("この"+targets.size+"台に送信")
+        val omitHistory = CheckBox(this).apply { text = "履歴に残さない" }
+        AlertDialog.Builder(this).setView(omitHistory).setTitle("この"+targets.size+"台に送信")
             .setMessage(labels.joinToString("\n")+"\n\nオフライン宛ては保留します。")
             .setNegativeButton("戻る",null).setPositiveButton("送信") { _,_ ->
-                runCatching { store.enqueue(targets,self,name(),body) }
-                    .onSuccess { composer.setText("");toast("送信履歴に保存しました。到着はACK受信後に表示します") }
+                runCatching { store.enqueue(targets,self,name(),body,omitHistory=omitHistory.isChecked) }
+                    .onSuccess { composer.setText("");toast(if (omitHistory.isChecked) "到着済みの送信履歴は残しません。未確認の宛先は保留します" else "送信履歴に保存しました。到着はACK受信後に表示します") }
                     .onFailure { toast("保存できませんでした。宛先と空き容量を確認してください") }
             }.show()
     }

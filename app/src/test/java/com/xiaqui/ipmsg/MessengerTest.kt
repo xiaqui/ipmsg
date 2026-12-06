@@ -73,6 +73,19 @@ class MessengerTest {
         assertEquals(4,store.letters().size)
         assertEquals(id,store.letters(true).single().id)
     }
+    @Test fun omittedHistoryRetainsOnlyUnacknowledgedRecipientsAcrossRestart() {
+        trust(bob,"B");trust(carol,"C")
+        val id = store.enqueue(listOf(a,b,c),a,"A","本文",100000,omitHistory=true)
+        assertEquals(setOf(b,c),store.pending(100000).map { it.peer }.toSet())
+        store.close()
+        store = Store(RuntimeEnvironment.getApplication())
+        store.delivered(id,b)
+        store.delivered(id,b)
+        assertEquals(c,store.letters(false).single().peer)
+        store.delivered(id,c)
+        assertTrue(store.letters(false).isEmpty())
+        assertEquals(id,store.letters(true).single().id)
+    }
     @Test fun m2_unapprovedSenderAndOversizedTextAreRejected() {
         discover(bob,"B")
         assertThrows(IllegalArgumentException::class.java) { store.enqueue(listOf(b),a,"A","hello") }
