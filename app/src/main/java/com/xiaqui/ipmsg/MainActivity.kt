@@ -318,11 +318,11 @@ class MainActivity : Activity() {
             if(adapter.replace(store.letters(incoming))) list.setSelectionFromTop(first,top)
             handler.postDelayed(refresher,1500)
         }
-        list.setOnItemClickListener { _,_,position,_ -> adapter.getItem(position)?.let(::showLetter) }
+        list.setOnItemClickListener { _,_,position,_ -> adapter.getItem(position)?.let { showLetter(it, dialog) } }
         dialog.setOnDismissListener { handler.removeCallbacks(refresher);historyRefreshers.remove(refresher) }
         dialog.show();historyRefreshers.add(refresher);handler.post(refresher)
     }
-    internal fun showLetter(letter: Letter) {
+    internal fun showLetter(letter: Letter, historyDialog: AlertDialog? = null) {
         val box=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setPadding(24,8,24,8) }
         box.addView(TextView(this).apply { text=letter.body;setTextIsSelectable(true) })
         val dialog=AlertDialog.Builder(this).setTitle(letter.name)
@@ -349,7 +349,22 @@ class MainActivity : Activity() {
         })
         if(letter.incoming && (letter.peer==self || store.peers().any { it.id==letter.peer && it.trusted }))
             dialog.setButton(AlertDialog.BUTTON_POSITIVE,"個別に返信") { _,_ ->
-                selected.clear();selected.add(letter.peer);rendered="";renderPeers();composer.requestFocus()
+                if (letter.peer != self && store.peers().none { it.id == letter.peer && it.trusted }) {
+                    toast("返信先が承認されていません")
+                    return@setButton
+                }
+                selected.clear()
+                selected.add(letter.peer)
+                rendered=""
+                renderPeers()
+                dialog.dismiss()
+                historyDialog?.dismiss()
+                composer.post {
+                    composer.requestFocus()
+                    composer.requestRectangleOnScreen(android.graphics.Rect(0,0,composer.width,composer.height))
+                    val keyboard = getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                    keyboard.showSoftInput(composer, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                }
             }
         dialog.show()
     }
