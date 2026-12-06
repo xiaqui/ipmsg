@@ -1,3 +1,24 @@
+# v0.6.0 / code 7　倫の品質審査用（2026-12-06 JST）
+
+[Draft PR #41](https://github.com/xiaqui/ipmsg/pull/41)、branch `work/ipmsg-060`。基準main `0c6195253e34ba0a320a9a2f756b47abd75edef5`、試験対象 `454c00651b182d175fb207a5fe18421d745902c5`。着手時の最新公開Android版は0.5.1-preview。版付きRelease一覧に0.6.0はなかった。
+
+- 署名分離 `19088a6`。PR、手動artifact、main通常CIでは標準debug鍵を使用。検証jobで単体試験・Lint・assembleを行い、承認済みmainのRelease経路だけが別runnerへ候補APKを渡す。正式Secretsの参照は署名stepのみ。署名済みAPKの再取得・サイズ・SHA-256・署名照合後に公開する既存の順序を維持。
+- 送信履歴 `f16fa94`。Android本文の確認画面で送信ごとに選択。既定は保存。DB v4は既存行を保存扱いに移行する。非保存を選んだ場合も未確認の宛先は保留し、認証済みACKの宛先だけ完了記録を除く。自分宛ては受信箱に残る。
+- 個別返信 `8b4d35e`。送信時点の宛先検査に加え、返信ボタンを押した時点でも承認状態を確認。詳細と親受信箱を閉じ、下書きを保持して本文欄へのフォーカス・スクロール・IME表示を要求する。
+- 追加回帰 `454c006`。旧DB保留・完了済み履歴の移行、混在宛先の部分ACK・再起動・重複ACK、返信の宛先・下書き・focus、チェック後のキャンセルと次回初期化を試験。既存の暗号・再送・拒否・ファイル・ライフサイクル回帰も実行。
+- 独立レビュー2回。初回P2は旧DB・画面操作の試験不足と、配送時の中間Artifact容量依存の記録不足。回帰試験と配送手順書を追加し、再レビューで未解決P0/P1/P2は0。容量不足時は署名前に停止する。全workflowのYAMLを読み、Android側のrunシェル構文と正式Secretsの参照箇所を検査。差分の空白検査合格。
+- [Android CI](https://github.com/xiaqui/ipmsg/actions/runs/47637333038) 成功。単体・回帰157件、失敗・エラー・skip 0、Lint・assembleDebug・署名検証合格。初回はRobolectricの依存取得がHTTP 429で失敗し、同一SHAの失敗job再実行で合格。
+- [デバッグ鍵artifact CI](https://github.com/xiaqui/ipmsg/actions/runs/47637332999) 成功。テスト・Lint・assembleDebug、minSdk 23での署名検証、パッケージ照合を実行。artifact名は ipmsg-debug-test。正式配送用APKへの上書き試験には使わない。
+- [Windows CI](https://github.com/xiaqui/ipmsg/actions/runs/47637333008) 成功。AndroidとWindowsの生成ベクトルの双方向互換、Python 28件、Ruff、Windows実行ファイル生成・起動確認まで実施。過去CIの代用なし。
+
+### GitHub側の署名材保管と実機の残作業
+
+公開APIでmainの protected は false、Environmentは copilot のみ（branch制限・保護ルールなし）。Secrets一覧はHTTP 401のため、現在の登録scopeは未確認。repositoryまたはorganization scopeで内部branchに配布可能な正式Secretsがあれば、そのbranchがworkflowを書き換えた場合のアクセスは今回のYAMLだけでは制限できない。最小案は既存の正式Secretsをmainのみ許可する配送用Environmentに移し、署名jobだけに指定し、旧scopeから同名の正式鍵を除くこと。main・workflow変更のレビュー保護も別途判断する。設定変更・正式署名・Release・mergeは実施していない。
+
+物理端末は未検収。倫の審査・社長承認後に完成mainから正式署名して再取得照合し、旧版と同じ証明書で更新できること、旧履歴・保留が残ることを確認する。XZ1 CompactとAce IIIで相互承認し、保存ON/OFF、単一・複数・同報・自分宛て、片方オフライン→再起動→復帰で宛先別の受信箱・保留・完了履歴を照合する。下書き中に受信箱から個別返信し、宛先1件、親画面解放、スクロール、IME、入力・送信を確認する。承認解除済み相手への返信が阻止されることも確認する。Z3TC（Android 6）で同じ画面操作と更新を確認する。
+
+---
+
 # v0.5.1 実機部分検収（2026-11-23 JST）
 
 - 社長がv0.5.1の検収①〜⑤を**全件OK**と報告。試験時の役割は「Z4T役＝XZ1 Compact（Android 8）」「Hand役＝Ace III（Android 10）」。常駐受信OFF・アプリ表示中の認識と双方向本文送受信、アプリ非表示／画面消灯での受信停止、再表示時の通信・保留配送復帰が対象。Z4T/Handそのものを用いた試験ではない。
