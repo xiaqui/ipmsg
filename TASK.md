@@ -3,12 +3,20 @@
 repo: xiaqui/ipmsg
 parent: ipmsg.ch
 更新：2026-12-07 JST
-状態：**PR #41の製品実装は合格。配送の追加設定を除去するため再差戻し。** 第1.0.1節のみ現行実行対象。同一PRで倫へ再提出する。
+状態：**製品実装・配送設計は合格。初回配送の署名工程失敗を最小修正する。** 第1.0.2節のみ現行実行対象。同一PRで倫へ再提出する。
 基準：0.5.1 / versionCode 6。確認時mainは `3c2b7d49771b8a2f8f7b53be72d791c17f4d0226`、open PRなし。着手時に最新main・PR・CI・Releaseを再照合する。0.5.1-previewのReleaseとAPK名は確認済み、実機①〜⑤合格は下記記録の範囲のみ。旧版APKの再配送は行わない。
 
 ## 1. 現行タスク：自動テストの正式鍵分離・送信履歴オプション・個別返信修正
 
-### 1.0.1 配送共通化の再差戻し（2026-12-07、現行再開対象）
+### 1.0.2 初回配送失敗の最小修正（現行再開対象）
+
+社長指示：AppDateと同じ実績のある署名ツールの使い方に揃える。PR #41 head `a93cf03fa7ab72505e681d23cfac01288ad97bc6` の初回配送 [run 47838921269](https://github.com/xiaqui/ipmsg/actions/runs/47838921269) はrequest/build成功、署名step exit 1、公開skip。0.6.0のRelease/draft/tagは未作成。mainは要求コミット `1aff5c93c8df8babe112acf4f12dfcd74a9ca6a4`。失敗runの旧APK検査に使われたapksignerはログ上37.0.0。AppDateの最新mainはBuild-Tools 35.0.0固定で、証明書照合はSigner #1書式を使用。ipmsg旧0.5.1成功ログではV2 Signer書式。書式差が有力原因だが、現在の鍵の一致はまだ未確定。
+
+- 同一PRで `.github/workflows/release-android-apk.yml` の署名・旧APK検査・署名後検査・再取得検査のBuild-Tools選択をAppDateと同じ35.0.0固定へ揃える。必要な場合のみ既存のSDKセットアップ手段で確保。使い捨て鍵による既存35.0.0再署名試験を再利用し、旧0.5.1 APKを35.0.0で検証して、単一署名者・SHA-256行の書式・API23互換を実物で確認する。証明書一致を緩和せず、実際に不一致なら明示して停止する。
+- アプリ本体、版0.6.0/code7、既存Secrets、配送設計は変更しない。新たな設定、履歴指紋、照合用の仕組み、全CIのやり直しを増やさない。既存の成功証跡を再利用し、変更箇所の構文・動作確認と独立レビューを行う。
+- mainへの配送定義4本の初回反映は済み。再審査合格後、倫が変更された配送workflowのみをmainへ反映してツリー一致を確認し、新headの要求コミットで同じ版を再開する。失敗済み旧runの無条件再実行は不可。Workは同一Draft PRへ結果を保存して再審査へ返すまで。正式鍵使用・main更新・要求投入・Release・merge・設定変更は禁止。
+
+### 1.0.1 配送共通化の再差戻し（2026-12-07、合格済み・履歴）
 
 社長の指摘を受け、AppDateとBubbleの最新mainの配送workflowを倫が再確認した。両repoはEnvironment指定なし・既存Secrets利用・mainの要求ファイルからの配送で通常Releaseを公開済み。ipmsgだけに追加したEnvironment必須化、Secrets移設、main保護の初回必須化は今回の共通化から外す。以前の倫の設定指示・条件付き合格の該当条件を撤回する。
 
