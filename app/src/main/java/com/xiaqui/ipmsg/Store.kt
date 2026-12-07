@@ -25,11 +25,11 @@ data class TransferFile(val transferId:String,val fileId:String,val name:String,
     val offset:Long,val prefixSha256:String,val state:String)
 
 /** All delivery transitions commit synchronously before an ACK is emitted. */
-class Store(context: Context) : SQLiteOpenHelper(context.applicationContext, "ipmsg.db", null, 3), java.io.Closeable {
+class Store(context: Context) : SQLiteOpenHelper(context.applicationContext, "ipmsg.db", null, 4), java.io.Closeable {
     companion object { val deliveryGate = Any() }
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE peers(id TEXT PRIMARY KEY,name TEXT NOT NULL,pub TEXT NOT NULL,trusted INTEGER NOT NULL,host TEXT NOT NULL,seen INTEGER NOT NULL,files INTEGER NOT NULL DEFAULT 0)")
-        db.execSQL("CREATE TABLE letters(id TEXT NOT NULL,peer TEXT NOT NULL,name TEXT NOT NULL,body TEXT NOT NULL,incoming INTEGER NOT NULL,created INTEGER NOT NULL,state TEXT NOT NULL,attempts INTEGER NOT NULL DEFAULT 0,next INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(id,peer,incoming))")
+        db.execSQL("CREATE TABLE letters(id TEXT NOT NULL,peer TEXT NOT NULL,name TEXT NOT NULL,body TEXT NOT NULL,incoming INTEGER NOT NULL,created INTEGER NOT NULL,state TEXT NOT NULL,attempts INTEGER NOT NULL DEFAULT 0,next INTEGER NOT NULL DEFAULT 0,omit_history INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(id,peer,incoming))")
         db.execSQL("CREATE INDEX pending_due ON letters(incoming,state,next,created)")
         tombstones(db)
         transferTables(db)
@@ -42,6 +42,7 @@ class Store(context: Context) : SQLiteOpenHelper(context.applicationContext, "ip
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         tombstones(db)
+        if (oldVersion < 4) db.execSQL("ALTER TABLE letters ADD COLUMN omit_history INTEGER NOT NULL DEFAULT 0")
         if(oldVersion<3) {
             runCatching { db.execSQL("ALTER TABLE peers ADD COLUMN files INTEGER NOT NULL DEFAULT 0") }
             transferTables(db)
@@ -114,7 +115,7 @@ class Store(context: Context) : SQLiteOpenHelper(context.applicationContext, "ip
         writableDatabase.execSQL("UPDATE peers SET seen=0 WHERE id IN ($placeholders)",values.toTypedArray())
     }
     @Synchronized fun enqueue(ids: Collection<String>, self: String, selfName: String, body: String,
-        now: Long = System.currentTimeMillis()): String {
+        now: Long = System.currentTimeMillis(), omitHistory: Boolean = false): String {
         require(Protocol.validText(body))
         val targets = ids.toSet()
         require(targets.isNotEmpty())
@@ -125,7 +126,7 @@ class Store(context: Context) : SQLiteOpenHelper(context.applicationContext, "ip
         db.beginTransaction()
         try {
             targets.forEach { peer ->
-                check(insert(db,id,peer,known[peer]?.name ?: selfName,body,false,now,if(peer == self) "DELIVERED" else "PENDING") != -1L)
+                if (peer != self || !omitHistory) check(insert(db,id,peer,known[peer]?.name ?: selfName,body,false,now,if(peer == self) "DELIVERED" else "PENDING",omitHistory) != -1L)
                 if(peer == self) check(insert(db,id,self,selfName,body,true,now,"RECEIVED") != -1L)
             }
             db.setTransactionSuccessful()
@@ -133,9 +134,10 @@ class Store(context: Context) : SQLiteOpenHelper(context.applicationContext, "ip
         return id
     }
     private fun insert(db: SQLiteDatabase,id: String,peer: String,name: String,body: String,
-        incoming: Boolean,created: Long,state: String): Long = db.insertWithOnConflict(
+        incoming: Boolean,created: Long,state: String,omitHistory: Boolean = false): Long = db.insertWithOnConflict(
         "letters",null,ContentValues().apply {
             put("id",id);put("peer",peer);put("name",name);put("body",body)
+            put("omit_history",if(omitHistory) 1 else 0)
             put("incoming",if(incoming) 1 else 0);put("created",created);put("state",state)
         },SQLiteDatabase.CONFLICT_IGNORE)
     @Synchronized fun receive(id: String,peer: String,name: String,body: String,
@@ -162,9 +164,17 @@ class Store(context: Context) : SQLiteOpenHelper(context.applicationContext, "ip
             return inserted
         } finally { db.endTransaction() }
     }
-    @Synchronized fun delivered(id: String,peer: String) {
-        writableDatabase.execSQL("UPDATE letters SET state='DELIVERED' WHERE id=? AND peer=? AND incoming=0",
-            arrayOf(id,peer))
+    fun delivered(id: String, peer: String) = synchronized(deliveryGate) {
+        val db = writableDatabase
+        val recipient = "id=? AND peer=? AND incoming=0 AND state='PENDING'"
+        val args = arrayOf(id, peer)
+        db.beginTransaction()
+        try {
+            if (db.delete("letters", "$recipient AND omit_history=1", args) == 0) {
+                db.execSQL("UPDATE letters SET state='DELIVERED' WHERE $recipient", args)
+            }
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
     }
     @Synchronized fun attempted(letter: Letter, now: Long) {
         val delay = (10000L * (1L shl letter.attempts.coerceAtMost(5))).coerceAtMost(300000L)

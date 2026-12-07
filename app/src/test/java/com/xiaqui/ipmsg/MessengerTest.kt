@@ -73,6 +73,34 @@ class MessengerTest {
         assertEquals(4,store.letters().size)
         assertEquals(id,store.letters(true).single().id)
     }
+    @Test fun versionThreeUpgradeKeepsPendingAndCompletedHistory() {
+        val context = RuntimeEnvironment.getApplication() as Context
+        store.close()
+        context.openOrCreateDatabase("ipmsg.db",Context.MODE_PRIVATE,null).use { db ->
+            db.execSQL("CREATE TABLE letters(id TEXT,peer TEXT,name TEXT,body TEXT,incoming INTEGER,created INTEGER,state TEXT,attempts INTEGER,next INTEGER,PRIMARY KEY(id,peer,incoming))")
+            db.execSQL("INSERT INTO letters VALUES('old','b','B','本文',0,100,'PENDING',2,200)")
+            db.execSQL("INSERT INTO letters VALUES('done','c','C','既読',0,50,'DELIVERED',1,0)")
+            db.version = 3
+        }
+        store = Store(context)
+        assertEquals(2,store.letters(false).size)
+        assertEquals(2,store.letters(false).first().attempts)
+        store.delivered("old","b")
+        assertTrue(store.letters(false).all { it.state == "DELIVERED" })
+    }
+    @Test fun omittedHistoryRetainsOnlyUnacknowledgedRecipientsAcrossRestart() {
+        trust(bob,"B");trust(carol,"C")
+        val id = store.enqueue(listOf(a,b,c),a,"A","本文",100000,omitHistory=true)
+        assertEquals(setOf(b,c),store.pending(100000).map { it.peer }.toSet())
+        store.close()
+        store = Store(RuntimeEnvironment.getApplication())
+        store.delivered(id,b)
+        store.delivered(id,b)
+        assertEquals(c,store.letters(false).single().peer)
+        store.delivered(id,c)
+        assertTrue(store.letters(false).isEmpty())
+        assertEquals(id,store.letters(true).single().id)
+    }
     @Test fun m2_unapprovedSenderAndOversizedTextAreRejected() {
         discover(bob,"B")
         assertThrows(IllegalArgumentException::class.java) { store.enqueue(listOf(b),a,"A","hello") }

@@ -2,13 +2,57 @@
 
 repo: xiaqui/ipmsg
 parent: ipmsg.ch
-更新：2026-12-06 JST
-状態：**現行実行タスク（未着手）。Workはrepo名だけで着手可能。** 以下の第1節だけを今回実行する。
+更新：2026-12-07 JST
+状態：**製品実装・配送設計は合格。初回配送の署名工程失敗を最小修正する。** 第1.0.2節のみ現行実行対象。同一PRで倫へ再提出する。
 基準：0.5.1 / versionCode 6。確認時mainは `3c2b7d49771b8a2f8f7b53be72d791c17f4d0226`、open PRなし。着手時に最新main・PR・CI・Releaseを再照合する。0.5.1-previewのReleaseとAPK名は確認済み、実機①〜⑤合格は下記記録の範囲のみ。旧版APKの再配送は行わない。
 
 ## 1. 現行タスク：自動テストの正式鍵分離・送信履歴オプション・個別返信修正
 
-### 目的・進行順
+### 1.0.2 初回配送失敗の最小修正（現行再開対象）
+
+社長指示：AppDateと同じ実績のある署名ツールの使い方に揃える。PR #41 head `a93cf03fa7ab72505e681d23cfac01288ad97bc6` の初回配送 [run 47838921269](https://github.com/xiaqui/ipmsg/actions/runs/47838921269) はrequest/build成功、署名step exit 1、公開skip。0.6.0のRelease/draft/tagは未作成。mainは要求コミット `1aff5c93c8df8babe112acf4f12dfcd74a9ca6a4`。失敗runの旧APK検査に使われたapksignerはログ上37.0.0。AppDateの最新mainはBuild-Tools 35.0.0固定で、証明書照合はSigner #1書式を使用。ipmsg旧0.5.1成功ログではV2 Signer書式。書式差が有力原因だが、現在の鍵の一致はまだ未確定。
+
+- 同一PRで `.github/workflows/release-android-apk.yml` の署名・旧APK検査・署名後検査・再取得検査のBuild-Tools選択をAppDateと同じ35.0.0固定へ揃える。必要な場合のみ既存のSDKセットアップ手段で確保。使い捨て鍵による既存35.0.0再署名試験を再利用し、旧0.5.1 APKを35.0.0で検証して、単一署名者・SHA-256行の書式・API23互換を実物で確認する。証明書一致を緩和せず、実際に不一致なら明示して停止する。
+- アプリ本体、版0.6.0/code7、既存Secrets、配送設計は変更しない。新たな設定、履歴指紋、照合用の仕組み、全CIのやり直しを増やさない。既存の成功証跡を再利用し、変更箇所の構文・動作確認と独立レビューを行う。
+- mainへの配送定義4本の初回反映は済み。再審査合格後、倫が変更された配送workflowのみをmainへ反映してツリー一致を確認し、新headの要求コミットで同じ版を再開する。失敗済み旧runの無条件再実行は不可。Workは同一Draft PRへ結果を保存して再審査へ返すまで。正式鍵使用・main更新・要求投入・Release・merge・設定変更は禁止。
+
+### 1.0.1 配送共通化の再差戻し（2026-12-07、合格済み・履歴）
+
+社長の指摘を受け、AppDateとBubbleの最新mainの配送workflowを倫が再確認した。両repoはEnvironment指定なし・既存Secrets利用・mainの要求ファイルからの配送で通常Releaseを公開済み。ipmsgだけに追加したEnvironment必須化、Secrets移設、main保護の初回必須化は今回の共通化から外す。以前の倫の設定指示・条件付き合格の該当条件を撤回する。
+
+- 同じPR #41 / head `4ee96aac6bdc9cf4b2f1bf645ede291655a64271` を継続し、Release workflowの `environment: android-release` と対応する必須設定の記述を最小限修正する。既存の4 Secretsをそのまま使い、追加Environment・移設・新規変数・PAT・branch protection設定は行わない。AGENTS・配送手順・READMEの現行説明を整合させる。
+- 信頼済みmainからのみ正式署名を起動する設計、鍵なしPR CI/ビルド、別runnerの署名job、未承認コードを署名jobで実行しないこと、指定SHA・版・証明書・公開物の既存検証は維持する。内部branchのworkflow改変による既存SecretsへのアクセスをGitHub設定で遮断したとは称さない。権限強化は既存の別TODOとして残し、具体的な漏洩・鍵不一致が判明した場合は安全停止する。
+- 初回の配送定義4ファイルの先行反映は引き続き必要。新設定を前提にしない手順に修正する。アプリ本体・DB・Windows製品・版・既存Releaseを変更しない。既存CIと使い捨て鍵再署名の結果を再利用し、今回の差分に必要な構文・発火・鍵参照・文書整合の確認と独立レビューだけを行う。
+- WorkはDraft PRで倫の再審査に返すまで。正式鍵使用・main更新・要求投入・Release・merge・設定変更は禁止。第1.0節のうち本節に矛盾する記述は本節を優先する。
+
+### 1.0 配送方式の共通化（2026-12-07、社長承認済み・現行再開対象）
+
+社長指示：**今回の0.6.0から、倫の品質審査 → 正式署名・通常Release → AppDate実機検収 → 社長「まじおk」 → GitHub merge に統一する。マージ後の再ビルド・再署名・再配送・昇格は不要。** 旧来の完成mainからの初回配送を今回以降の前提としない。本節は以前のTASK/AGENTS/配送手順中の矛盾する工程順に優先する。Windowsの既存配布は変更しない。
+
+- 同じDraft PR #41、branch `work/ipmsg-060`、0.6.0/code 7で継続。既存の品質審査合格head `6d7272b972a3be3d1fb65e89ffd6d54a89adf6a5`（[倫の合格記録](https://github.com/xiaqui/ipmsg/pull/41#issuecomment-7456611708)）のアプリ本体、DB、UI、通信、版、試験を変更しない。以前の追加確認P2は解消済み。第1.1〜1.4の実装をやり直さない。
+- `xiaqui/rin` 最新README・DEVELOP・DELIVERY、`xiaqui/bubble` の現行mainの `.github/workflows/release-android-apk.yml` と配送スクリプト、実際の通常Release運用を参照し、ipmsgの既存Release workflowを必要最小限改修する。ipmsgはpublic repoなので通常のGitHub Releaseを用いる。Forgejo、AppDate側、他repoは変更しない。既存の鍵・名称・設定資産を活用し、新しい手動変数、履歴指紋、PAT、台帳、承認機構、検収専用Releaseを追加しない。
+- 信頼済みmain側の配送定義から、倫が品質審査済みの特定のPR head SHAを指定して自動配送できる形にする。未承認PRのpushや通常CI、merge、版変更だけで正式配送を起動しない。承認対象SHAを固定し、PR head/対象repo・版・tagとの一致を確かめ、PR merge refや最新mainを誤ってビルドしない。既存Bubbleのmain上の承認済みsource指定方式を第一候補とする。入力・承認の境界を維持し、署名jobは未信頼PRのコード/スクリプト/Gradleを実行せず、鍵なしbuildと別runnerでAPKのみを受け取って既存固定鍵で署名する。
+- **初回導入の注意**：現在のmainには旧workflowしかない。未mergeのPRに新workflowを置くだけではmainから起動できない。配送定義を先行して信頼済みmainへ反映する最小手順（配送関連ファイルだけの独立差分、製品PRをmergeしない、反映時にはReleaseを起動しない、PR側との整合を取る）を用意し、必要ファイル・差分・起動条件・承認順序を明示する。Workはmainへの反映や承認用source指定を実行しない。倫の再審査後、社長の承認を得て初回導入する。既存の安全なmain起動経路を利用できる場合は不要な別PRや設定を増やさない。
+- 既存の正式Secretsを再利用する。PR検証に正式鍵を渡さない。既存Secretsの保管scope・内部branchの権限境界は未確認の別課題として記録し、第1.0.1節に従う。任意branch上のworkflowを正式鍵付きで実行する方式や `pull_request_target` で未信頼コードを実行する方式は採用しない。
+- 通常の非prerelease Releaseとして既存のAppDate契約に適合する版付きAPK（例 `IPMessenger-v0.6.0.apk`、tagは既存通常運用との整合・衝突を確認）を1回だけ公開する。検証用の非公開draftを経由する既存の再取得照合は維持。既存0.5.1 APKとの署名互換、applicationId、minSdk23、版、source SHA、サイズ、SHA-256、署名、Release/tagの重複・上書き防止を維持。以前検証したdebug APK再署名方式を活用してよく、非debug化の別TODOを便乗実装しない。マージ後は同じAPKをそのまま通常配布物として使用し、追加Release・ビルド・署名・改名・昇格を行わない。過去版は変更しない。
+- `AGENTS.md` のAndroid配送順と `docs/GITHUB_RELEASE_APK_DELIVERY_JA.md` の現行手順、必要ならREADME内の現行説明を更新する。過去の実績は書き換えず、第1節の旧指示を履歴扱いとする。正式配送は倫の再品質審査合格後、AppDateの実機合格と社長の「まじおk」後に製品PRをmergeする。旧 `[release-test]` などのmerge後発火が残らないことを検証する。
+- 検証は配送差分に限定。既存の157件Android・Windows互換CI・使い捨て鍵でのAPI23再署名結果を再利用し、変わった発火条件、指定SHA、job間の権限と鍵分離、通常Release/タグ/版/衝突、merge時の非配送、エラー停止を試験する。必要な変更箇所だけ追加試験。正式鍵・実Releaseを使う試験は不可。文書だけの変更で全CIを再実行することを目的にしない。差分検査と独立レビュー、段階commit/push、WORK_PROGRESS・PRへの証跡保存を行う。
+- **Workの停止条件：PR #41の配送差分、初回導入手順、必要な設定の判断材料、必要十分なCI/独立レビューを倫の再審査へ返すまで。正式鍵使用・正式配送・Release公開・main更新/merge・GitHub設定変更は禁止。** 実装済み機能のやり直し、新規製品PR、他repo変更は禁止。M8-1は引き続き次の独立タスクとする。
+
+### 倫の品質審査：追加確認指示（2026-12-06、合格済み・履歴）
+
+以下は過去の追加確認指示であり、2026-12-06の倫の再品質審査で解消済み。第1.0節を優先し、再実行しない。
+
+PR #41、審査対象head `50090245859129f3329998b31d44decaf1818598`。送信履歴・個別返信・通常CIの正式鍵参照除去は差分と最終head CI（Android 157件、Windows互換・EXE、debug artifact成功）を確認。実装のやり直しは不要。以下の一点を追加確認し、同一PRで再審査に返す。
+
+- P2（配送経路の検証不足）：新しいRelease jobは、従来のGradle正式署名から、既にdebug鍵で署名されたAPKの別runnerでのapksigner再署名へ変更した。既存CIはdebug署名の検査までであり、この再署名経路の実行結果が示されていない。既存の成功済みdebug APK artifactを再利用し、使い捨ての別鍵（正式Secrets・実鍵は不使用）でRelease jobと同じコマンド・引数により再署名し、API23でのapksigner検証、署名者が新しい1名のみであること、証明書SHA-256、applicationId・minSdk・版が保持されることを確認する。可能なら既存実行環境を用い、依存環境の再構築や全CIの再実行を目的化しない。必要な場合のみ最小修正。実行結果と独立レビューの確認可能な要点（担当・対象SHA・指摘と解消）をPR/WORK_PROGRESSに残す。独立レビューを機械的にやり直さない。
+- GitHub Secretsの実際の保管scope・内部branchによるworkflow改変へのアクセス制限は未確認。設定変更は現行タスク対象外のまま。中間Artifact容量依存は既知制約として維持し、新たな配送機構は追加しない。
+
+正式鍵・Release公開・merge・GitHub設定変更は禁止。Draft PRで倫に返す。コード差分が変わらなければ成功済みCIを再利用し、変更があれば影響範囲のみ必要な検証を実施する。
+
+### 目的・進行順（初回実装済み・履歴）
+
+以下の第1.1〜1.4節は合格済み初回実装の記録。旧配送順序・停止条件は第1.0節で更新済み。再実行しない。
 
 1. 自動テスト/PR CIから正式APK署名鍵を分離する。
 2. Android送信時に「履歴に残さない」チェックボックスを追加する。

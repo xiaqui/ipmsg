@@ -77,8 +77,8 @@ gradle testDebugUnitTest lintDebug assembleDebug
 
 現在のAndroid設定は `applicationId=com.xiaqui.ipmsg`、`minSdk=23`、`targetSdk=35`、**`versionName=0.5.1` / `versionCode=6`** です。バージョン値の正本は [app/build.gradle.kts](app/build.gradle.kts) です。
 
-GitHub Actionsでは固定の配送用署名鍵を使用して検収用APKを作り、署名証明書・パッケージ・minSdk・SHA-256を検証します。Release専用workflowはmainでの明示的な手動実行、または `[release-test]` を含むmainへの対象pushで起動する設計です。ドラフトReleaseに直接添付し、再ダウンロードしたAPKのサイズ・SHA-256・署名を照合後にprereleaseとして公開します。現在のpreview命名は `IPMessenger-v0.5.1-preview.apk` / `ipmsg-v0.5.1-preview` です。
+0.6.0以降は、倫が審査したPR headを指定し、正式署名済みAPKを通常のGitHub Releaseとして公開します。AppDateで同じAPKを実機検収し、社長承認後に製品PRをマージします。0.6.0の予定名は `IPMessenger-v0.6.0.apk`、タグは `ipmsg-v0.6.0` です。従来の `ipmsg-v0.5.1-preview` は配布履歴として残ります。
 
-**現行の署名APKはdebug variantです。** 一般配布の非debug化と、PR検証時に署名鍵を使わせない権限分離は今後のセキュリティ対応TODOです。署名済みであることと、release variantであることは別です。Windows版のテスト配布EXEはAuthenticode署名を行っていません。
+**署名APKはdebug variantです。** PR検証はデバッグ鍵を使用し、正式署名は信頼済みmainから起動する別工程で既存の署名Secretsを使用します。Windowsのテスト配布EXEはAuthenticode署名を行っていません。
 
 配布履歴・実機確認は [docs/WORK_PROGRESS.md](docs/WORK_PROGRESS.md)、実機手順は [docs/TESTING.md](docs/TESTING.md)、署名Releaseの手順は [docs/GITHUB_RELEASE_APK_DELIVERY_JA.md](docs/GITHUB_RELEASE_APK_DELIVERY_JA.md) に記録します。新規配布はGitHub Releasesを基本とし、過去のGoogle Drive固定リンクは移行・整理方針を検討中です。既存リンクやファイルは無断で削除・上書きしません。

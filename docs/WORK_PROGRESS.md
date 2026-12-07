@@ -1,3 +1,57 @@
+# PR #41 配送設定の差戻し対応（2026-12-07 JST）
+
+第1.0.1節に従い、配送workflowの署名jobから `environment: android-release` を削除。AGENTS・README・配送手順を既存の署名Secretsを使う手順に揃えた。以下の第1.0節当時のEnvironment・Secrets移設・main保護の導入条件は、第1.0.1節で撤回済み。内部ブランチのworkflow改変時のSecretsアクセス制限は、権限強化の別課題。漏洩や署名証明書の不一致が判明した場合は配送を停止する。
+
+- 基準 `569444ddb167883830d5f8d0b08e2ab2fdb7b60c`。合格済み `4ee96aa` から基準への変更はTASKのみ。今回、workflowの意味上の差分はEnvironment指定の削除1行。mainの要求ファイルによる起動、指定SHA・版・既存証明書・公開物の照合、鍵なしビルド、別runnerの正式署名を維持。初回導入は承認後に既定の4 workflowをmainへ先行反映する。
+- YAMLの差分比較、全runブロックのBash構文、起動条件、既存4 Secretsの参照箇所、文書・初回導入範囲、製品とWindows Releaseの差分なしを確認。独立担当 Codex `review` の未解決P0〜P2なし。合格済みAndroid・デバッグ鍵APK・Windows CIと、使い捨て鍵でのAPI 23再署名結果を再利用。
+- Draft PR #41で倫の再審査待ち。正式鍵使用、main反映・配送要求、正式Release、merge、GitHub設定変更は未実施。
+
+---
+
+# PR #41 Android配送方式の共通化（2026-12-07 JST）
+
+状態：配送差分を倫の再審査へ提出。製品審査合格head `6d7272b972a3be3d1fb65e89ffd6d54a89adf6a5` の app / windows 差分はゼロ。main `0c6195253e34ba0a320a9a2f756b47abd75edef5`、公開済みAndroid版は0.5.1-preview。0.6.0の通常・previewタグと公開Releaseの衝突なし。
+
+- Bubble mainの要求ファイル方式、署名・公開スクリプト、通常Releaseの実績を照合。ipmsgは `ipmsg-v0.6.0` / `IPMessenger-v0.6.0.apk` を採用。AppDateの既存GitHub取得が扱う通常Releaseの単一APKと、package・versionCode・署名による更新判定に対応する。
+- main専用の要求検証jobが対象PR・repo・head・版指定を固定する。鍵なしjobはそのSHAをビルドし、候補APKだけを別runnerの署名工程に渡す。公開済み旧APKを取得して証明書を照合し、署名後はドラフトからAPKを再取得してサイズ・SHA-256・署名を検証する。mergeや通常CIからの配送経路は持たない。
+- ローカルでworkflow YAMLと全runブロックのBash構文を検査。Git一時repo、GitHub API/Androidツールの模擬応答で、正常な要求、SHA/PR repo不一致、無効SHA、通常コミット拒否、checkout/workflowツリー不一致、APK版不一致、preview/タグ/versionCode衝突、鍵なし停止、公開操作直前の分岐を確認。実Releaseへの書き込みは試験せず。差分検査合格。
+- Android 157件・Lint・debug署名、Windows双方向互換・EXE、API23使い捨て鍵での再署名結果を再利用。今回は製品試験や署名コマンドを変更していない。独立担当 Codex `review` が配送差分を確認。P1の初回反映ファイル不足は4 workflowの明示とツリー照合手順で、P2の署名後の衝突・PR更新検出は署名前の再検査で解消。再レビューで未解決P0〜P2なし。
+- 公開API上mainのprotectedはfalse、Environmentはcopilotのみ、Secrets一覧はHTTP 401。正式鍵scopeは未確認。main保護と `android-release` Environmentのmain制限・旧scopeからの鍵アクセス除去を確認するまで正式配送は停止。初回main導入、要求投入、正式鍵使用、公開、設定変更、製品mergeは未実施。AppDate検収も未実施。[初回導入・検収手順](GITHUB_RELEASE_APK_DELIVERY_JA.md)
+
+---
+
+# PR #41 倫の追加確認結果（2026-12-06 JST）
+
+**P2の再署名経路を検証済み。Draftのまま再審査へ返す。** 審査対象 `50090245859129f3329998b31d44decaf1818598` から指示追加時点 `a5dd8021c5eaa0e893ee71f1b4da4be32a99a96e` まではTASK.mdのみの差分。今回も文書のみ更新し、製品・workflowは同じため既存CIを採用。
+
+- [成功済み debug artifact](https://github.com/xiaqui/ipmsg/actions/runs/47637990988/artifacts/15982487981) を再利用。run `47637990988`、artifact `15982487981`、PR head `5009024`、artifact内のPR用ビルドSHA `ed0f529a83f5522e0fa7d2b7b407f48071151bbe`。取得ZIPのSHA-256をGitHubのartifact digestと照合し、展開したAPKも同梱SHA256SUMSと一致。
+- Android SDK Build-Tools 35.0.0を使用。Release workflowの `Sign verified candidate` のrunブロックを取り出し、使い捨てRSA/JKS鍵を入力してそのまま実行。入出力とも `apksigner verify --verbose --print-certs --min-sdk-version 23` 成功。v1/v2とも有効、署名者は前後とも1名。旧debug証明書 SHA-256 `42dac5a76fa71c9f2c7aae138f44027cd69aede52ce229df4829c4197788ed97` は出力に残らず、新規証明書 SHA-256 `714d8ed160e0a9d6a3999a4ec7175493ee03e07d6ef561ffe70e47cae05f0f94` が鍵から算出した値と一致。
+- `aapt dump badging` の全出力が入出力で一致。applicationId `com.xiaqui.ipmsg`、minSdk 23、versionName 0.6.0、versionCode 7。APK SHA-256は入力 `8b32b762950840379ccee7494e3c751346a78c19c0aa01dab0d5ed3ff17e9b6b`、再署名後 `a03411f060421f0bccc53bae99e2d3720dc3bbb0f6e9c254ad95de3e729c929b`。
+- 独立担当は Codex のレビュー担当 `review`。初回対象 `8b4d35e03c15162825528d215d6b2581dafff98c`、再確認対象 `454c00651b182d175fb207a5fe18421d745902c5`。P2の旧DB移行・返信とチェック初期化の回帰不足、および中間Artifact容量依存の記録不足は、回帰試験・配送手順追記で解消を確認済み。今回の倫の再署名P2は上記の実行証跡を提出。正式鍵の保管scope・実機検収は未確認。正式鍵使用・Release公開・merge・設定変更の実績なし。
+
+---
+
+# v0.6.0 / code 7　倫の品質審査用（2026-12-06 JST）
+
+[Draft PR #41](https://github.com/xiaqui/ipmsg/pull/41)、branch `work/ipmsg-060`。基準main `0c6195253e34ba0a320a9a2f756b47abd75edef5`、試験対象 `454c00651b182d175fb207a5fe18421d745902c5`。着手時の最新公開Android版は0.5.1-preview。版付きRelease一覧に0.6.0はなかった。
+
+- 署名分離 `19088a6`。PR、手動artifact、main通常CIでは標準debug鍵を使用。検証jobで単体試験・Lint・assembleを行い、承認済みmainのRelease経路だけが別runnerへ候補APKを渡す。正式Secretsの参照は署名stepのみ。署名済みAPKの再取得・サイズ・SHA-256・署名照合後に公開する既存の順序を維持。
+- 送信履歴 `f16fa94`。Android本文の確認画面で送信ごとに選択。既定は保存。DB v4は既存行を保存扱いに移行する。非保存を選んだ場合も未確認の宛先は保留し、認証済みACKの宛先だけ完了記録を除く。自分宛ては受信箱に残る。
+- 個別返信 `8b4d35e`。送信時点の宛先検査に加え、返信ボタンを押した時点でも承認状態を確認。詳細と親受信箱を閉じ、下書きを保持して本文欄へのフォーカス・スクロール・IME表示を要求する。
+- 追加回帰 `454c006`。旧DB保留・完了済み履歴の移行、混在宛先の部分ACK・再起動・重複ACK、返信の宛先・下書き・focus、チェック後のキャンセルと次回初期化を試験。既存の暗号・再送・拒否・ファイル・ライフサイクル回帰も実行。
+- 独立レビュー2回。初回P2は旧DB・画面操作の試験不足と、配送時の中間Artifact容量依存の記録不足。回帰試験と配送手順書を追加し、再レビューで未解決P0/P1/P2は0。容量不足時は署名前に停止する。全workflowのYAMLを読み、Android側のrunシェル構文と正式Secretsの参照箇所を検査。差分の空白検査合格。
+- [Android CI](https://github.com/xiaqui/ipmsg/actions/runs/47637333038) 成功。単体・回帰157件、失敗・エラー・skip 0、Lint・assembleDebug・署名検証合格。初回はRobolectricの依存取得がHTTP 429で失敗し、同一SHAの失敗job再実行で合格。
+- [デバッグ鍵artifact CI](https://github.com/xiaqui/ipmsg/actions/runs/47637332999) 成功。テスト・Lint・assembleDebug、minSdk 23での署名検証、パッケージ照合を実行。artifact名は ipmsg-debug-test。正式配送用APKへの上書き試験には使わない。
+- [Windows CI](https://github.com/xiaqui/ipmsg/actions/runs/47637333008) 成功。AndroidとWindowsの生成ベクトルの双方向互換、Python 28件、Ruff、Windows実行ファイル生成・起動確認まで実施。過去CIの代用なし。
+
+### GitHub側の署名材保管と実機の残作業
+
+公開APIでmainの protected は false、Environmentは copilot のみ（branch制限・保護ルールなし）。Secrets一覧はHTTP 401のため、現在の登録scopeは未確認。repositoryまたはorganization scopeで内部branchに配布可能な正式Secretsがあれば、そのbranchがworkflowを書き換えた場合のアクセスは今回のYAMLだけでは制限できない。最小案は既存の正式Secretsをmainのみ許可する配送用Environmentに移し、署名jobだけに指定し、旧scopeから同名の正式鍵を除くこと。main・workflow変更のレビュー保護も別途判断する。設定変更・正式署名・Release・mergeは実施していない。
+
+物理端末は未検収。倫の審査・社長承認後に完成mainから正式署名して再取得照合し、旧版と同じ証明書で更新できること、旧履歴・保留が残ることを確認する。XZ1 CompactとAce IIIで相互承認し、保存ON/OFF、単一・複数・同報・自分宛て、片方オフライン→再起動→復帰で宛先別の受信箱・保留・完了履歴を照合する。下書き中に受信箱から個別返信し、宛先1件、親画面解放、スクロール、IME、入力・送信を確認する。承認解除済み相手への返信が阻止されることも確認する。Z3TC（Android 6）で同じ画面操作と更新を確認する。
+
+---
+
 # v0.5.1 実機部分検収（2026-11-23 JST）
 
 - 社長がv0.5.1の検収①〜⑤を**全件OK**と報告。試験時の役割は「Z4T役＝XZ1 Compact（Android 8）」「Hand役＝Ace III（Android 10）」。常駐受信OFF・アプリ表示中の認識と双方向本文送受信、アプリ非表示／画面消灯での受信停止、再表示時の通信・保留配送復帰が対象。Z4T/Handそのものを用いた試験ではない。

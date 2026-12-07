@@ -49,6 +49,55 @@ class ForegroundLanTest {
         LanRuntime::class.java.getDeclaredField("controller").apply { isAccessible=true }.set(LanRuntime,null)
         MessengerService.active=false
     }
+    @Test fun individualReplyReturnsToDraftAndHistoryChoiceResetsAfterCancel() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).create().start().resume().visible()
+        val screen = activity.get()
+        val main = Shadows.shadowOf(android.os.Looper.getMainLooper())
+        val draft = screen.findViewById<android.widget.EditText>(R.id.composer)
+        fun views(v: android.view.View): List<android.view.View> = listOf(v) +
+            if (v is android.view.ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
+        fun latest() = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        fun sendDialog(): android.app.AlertDialog {
+            views(screen.window.decorView).filterIsInstance<android.widget.Button>()
+                .single { it.text.toString()=="宛先を確認して送信" }.performClick()
+            return latest()
+        }
+        try {
+            Store(context).use { store ->
+                store.writableDatabase.execSQL("INSERT INTO peers VALUES('peer','B','key',1,'',0,0)")
+                store.receive(UUID.randomUUID().toString(),"peer","B","受信")
+                draft.setText("書きかけ")
+                screen.history(true)
+                main.idle()
+                val inbox = latest()
+                val list = views(inbox.window!!.decorView).filterIsInstance<android.widget.ListView>().single()
+                list.performItemClick(null,0,0)
+                val detail = latest()
+                detail.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick()
+                main.idle()
+                assertFalse(detail.isShowing)
+                assertFalse(inbox.isShowing)
+                assertEquals("書きかけ",draft.text.toString())
+                assertTrue(draft.hasFocus())
+                val first = sendDialog()
+                views(first.window!!.decorView).filterIsInstance<android.widget.CheckBox>().single().isChecked=true
+                first.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick()
+                main.idle()
+                assertTrue(store.letters(false).isEmpty())
+                val next = sendDialog()
+                val choice = views(next.window!!.decorView).filterIsInstance<android.widget.CheckBox>().single()
+                assertFalse(choice.isChecked)
+                choice.isChecked=true
+                next.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick()
+                main.idle()
+                val letter = store.letters(false).single()
+                assertEquals("peer",letter.peer)
+                assertEquals("書きかけ",letter.body)
+                store.delivered(letter.id,letter.peer)
+                assertTrue(store.letters(false).isEmpty())
+            }
+        } finally { activity.pause().stop().destroy() }
+    }
     @Test fun offUsesOnlyVisibleOwnershipAndBootDoesNotEnableIt() {
         val activity=Any()
         LanRuntime.foreground(context,activity,true);controller.awaitIdle()

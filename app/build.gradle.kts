@@ -9,26 +9,9 @@ android {
         applicationId = "com.xiaqui.ipmsg"
         minSdk = 23
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.5.1"
+        versionCode = 7
+        versionName = "0.6.0"
         manifestPlaceholders["appLabel"] = "IP Messenger"
-    }
-    signingConfigs {
-        create("delivery") {
-            val path = System.getenv("ANDROID_KEYSTORE_FILE")
-            if (!path.isNullOrBlank()) {
-                storeFile = file(path)
-                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
-                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
-            }
-        }
-    }
-    buildTypes {
-        getByName("debug") {
-            if (!System.getenv("ANDROID_KEYSTORE_FILE").isNullOrBlank())
-                signingConfig = signingConfigs.getByName("delivery")
-        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
