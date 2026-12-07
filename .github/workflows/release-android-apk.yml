@@ -1,24 +1,73 @@
-name: Release Signed Android APK
-# Main-only signed test prerelease; preserve signature, provenance, and re-download verification gates.
-# One intentional prerelease per version; never overwrite historical APK assets.
+name: Release reviewed Android APK
 
 on:
-  workflow_dispatch:
   push:
     branches: [main]
-    paths-ignore: ['docs/**', '**/*.md']
+    paths: ['.github/release/request.json']
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: ipmsg-android-release
+  cancel-in-progress: false
 
 jobs:
-  build-and-release:
-    if: >-
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'push' && contains(github.event.head_commit.message, '[release-test]'))
+  request:
+    permissions:
+      contents: read
+      pull-requests: read
+    if: github.repository == 'xiaqui/ipmsg' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      source: ${{ steps.request.outputs.source }}
+      pr: ${{ steps.request.outputs.pr }}
+      version: ${{ steps.request.outputs.version }}
+      code: ${{ steps.request.outputs.code }}
+      workflows: ${{ steps.request.outputs.workflows }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Validate approved source request from main
+        id: request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          request=.github/release/request.json
+          # A pull request merge may include the path in a multi-commit push. Require
+          # a single-parent commit whose entire diff is the approved request.
+          test "$(git rev-list --parents -n 1 HEAD | wc -w)" = 2
+          test "$(git diff-tree --no-commit-id --name-only -r HEAD)" = "$request"
+          source=$(jq -er '.head | strings | select(test("^[0-9a-f]{40}$"))' "$request")
+          pr=$(jq -er '.pr | numbers | tostring | select(test("^[1-9][0-9]*$"))' "$request")
+          version=$(jq -er '.version | strings | select(test("^[0-9]+[.][0-9]+[.][0-9]+$"))' "$request")
+          code=$(jq -er '.code | numbers | tostring | select(test("^[1-9][0-9]*$"))' "$request")
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" |
+            jq -e --arg sha "$source" --arg repo "$GITHUB_REPOSITORY" '
+              .state == "open" and .base.ref == "main" and .base.repo.full_name == $repo
+              and .head.repo.full_name == $repo and .head.sha == $sha' >/dev/null
+          printf 'source=%s\npr=%s\nversion=%s\ncode=%s\nworkflows=%s\n' \
+            "$source" "$pr" "$version" "$code" "$(git rev-parse HEAD:.github/workflows)" >> "$GITHUB_OUTPUT"
+  build:
+    needs: request
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.request.outputs.source }}
+          persist-credentials: false
+      - name: Confirm reviewed checkout and workflow parity
+        env:
+          SOURCE_SHA: ${{ needs.request.outputs.source }}
+          MAIN_WORKFLOWS: ${{ needs.request.outputs.workflows }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(git rev-parse HEAD:.github/workflows)" = "$MAIN_WORKFLOWS"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -26,61 +75,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - name: Prepare required shared signing
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      - name: Test, lint and build candidate
         run: |
-          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
-            echo "ERROR: Shared signing secrets are missing. Refusing unsigned/debug-key delivery."
-            exit 1
-          fi
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/android-signing.jks"
-          echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/android-signing.jks" >> "$GITHUB_ENV"
-          echo "ANDROID_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
-          echo "ANDROID_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
-          echo "ANDROID_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
-      - name: Verify keystore alias
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-        run: |
-          keytool -list -keystore "$ANDROID_KEYSTORE_FILE" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" > /dev/null
-          echo "Shared signing alias verified."
-      - name: Test and build APK
-        run: gradle testDebugUnitTest lintDebug assembleDebug --no-daemon
-      - name: Verify signed APK and record provenance
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          SOURCE_SHA: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          APK=app/build/outputs/apk/debug/app-debug.apk
-          BUILD_TOOLS=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
-          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs --min-sdk-version 23 "$APK" > signing.txt
-          EXPECTED=$(keytool -exportcert -keystore "$ANDROID_KEYSTORE_FILE" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" | sha256sum | cut -d' ' -f1)
-          grep -qi "certificate SHA-256 digest: $EXPECTED" signing.txt
-          "$BUILD_TOOLS/aapt" dump badging "$APK" > badging.txt
-          grep -q "package: name='com.xiaqui.ipmsg'" badging.txt
-          grep -q "sdkVersion:'23'" badging.txt
-          # Extract the real package version from the signed APK.
-          VERSION_CODE=$(sed -n "s/^package: .*versionCode='\\([^']*\\)'.*/\\1/p" badging.txt | head -1)
-          VERSION_NAME=$(sed -n "s/^package: .*versionName='\\([^']*\\)'.*/\\1/p" badging.txt | head -1)
-          [[ "$VERSION_CODE" =~ ^[0-9]+$ ]] && test "$VERSION_CODE" -gt 0
-          [[ "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          APK_NAME="IPMessenger-v${VERSION_NAME}-preview.apk"
-          cp "$APK" "$APK_NAME"
-          sha256sum "$APK_NAME" > SHA256SUMS
-          {
-            echo "APK_NAME=$APK_NAME"
-            echo "VERSION_NAME=$VERSION_NAME"
-            echo "VERSION_CODE=$VERSION_CODE"
-          } >> "$GITHUB_ENV"
-          printf 'source_sha=%s\nrun_id=%s\n' "$SOURCE_SHA" "$GITHUB_RUN_ID" > provenance.txt
-          printf 'apk_size=%s\nversion_name=%s\nversion_code=%s\n' "$(stat -c %s "$APK_NAME")" "$VERSION_NAME" "$VERSION_CODE" >> provenance.txt
+          gradle testDebugUnitTest lintDebug assembleDebug --no-daemon
           python3 - <<'PY'
           import pathlib, xml.etree.ElementTree as ET
           results = [ET.parse(p).getroot() for p in pathlib.Path("app/build/test-results/testDebugUnitTest").glob("TEST-*.xml")]
@@ -90,23 +87,127 @@ jobs:
           assert total >= 48 and failures == 0 and skipped == 0, (total, failures, skipped)
           print(f"Unit test results: {total} tests, {failures} failures/errors, {skipped} skipped")
           PY
-          cat signing.txt SHA256SUMS provenance.txt
-      - name: Publish and verify test prerelease without Actions Artifact
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-to-sign
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  sign-and-release:
+    needs: [request, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk-to-sign
+      - name: Check approved APK version and retrieve previous public APK
         env:
+          EXPECTED_VERSION: ${{ needs.request.outputs.version }}
+          EXPECTED_CODE: ${{ needs.request.outputs.code }}
+          SOURCE_SHA: ${{ needs.request.outputs.source }}
+          PR: ${{ needs.request.outputs.pr }}
           GH_TOKEN: ${{ github.token }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          SOURCE_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          test -n "$APK_NAME" && test -n "$VERSION_NAME" && test -n "$VERSION_CODE"
-          TAG="ipmsg-v${VERSION_NAME}-preview"
-          TITLE="IP Messenger v${VERSION_NAME} preview (code ${VERSION_CODE})"
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "::error::Release $TAG already exists. Bump versionName and versionCode before publishing another APK."
-            exit 1
-          fi
-          printf 'Signed Android preview. Not delivered to Google Drive.\n\nversion_name=%s\nversion_code=%s\nsource_sha=%s\nrun_id=%s\nrun_attempt=%s\n' \
+          VERSION_CODE=$EXPECTED_CODE
+          TAG="ipmsg-v$EXPECTED_VERSION"
+          REPO="repos/$GITHUB_REPOSITORY"
+          gh api "$REPO/pulls/$PR" |
+            jq -e --arg sha "$SOURCE_SHA" --arg repo "$GITHUB_REPOSITORY" '
+              .state == "open" and .base.ref == "main" and .base.repo.full_name == $repo
+              and .head.repo.full_name == $repo and .head.sha == $sha' >/dev/null
+          releases=$(gh api --paginate "$REPO/releases?per_page=100")
+          jq -se --arg tag "$TAG" --arg code "$VERSION_CODE" \
+            'all(.[][]; .tag_name != $tag and .tag_name != ($tag + "-preview")
+              and ((.body // "" | split("\n") | map(rtrimstr("\r")) | index("version_code=" + $code)) == null))' <<<"$releases" >/dev/null
+          refs=$(gh api "$REPO/git/matching-refs/tags/$TAG")
+          jq -e --arg ref "refs/tags/$TAG"             'all(.[]; .ref != $ref and .ref != ($ref + "-preview"))' <<<"$refs" >/dev/null
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$tools/aapt" dump badging app-debug.apk > candidate-badging.txt
+          grep -Fq "package: name='com.xiaqui.ipmsg' versionCode='$EXPECTED_CODE' versionName='$EXPECTED_VERSION'" candidate-badging.txt
+          grep -Fxq "sdkVersion:'23'" candidate-badging.txt
+          gh release download ipmsg-v0.5.1-preview --repo "$GITHUB_REPOSITORY" \
+            --pattern IPMessenger-v0.5.1-preview.apk
+          "$tools/apksigner" verify --verbose --print-certs --min-sdk-version 23 \
+            IPMessenger-v0.5.1-preview.apk > previous-signing.txt
+          grep -Fxq 'Number of signers: 1' previous-signing.txt
+          "$tools/aapt" dump badging IPMessenger-v0.5.1-preview.apk > previous-badging.txt
+          grep -Fq "package: name='com.xiaqui.ipmsg' versionCode='6' versionName='0.5.1'" previous-badging.txt
+          test "$EXPECTED_CODE" -gt 6
+      - name: Sign verified candidate
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${KEYSTORE_BASE64:?}" "${KEYSTORE_PASSWORD:?}" "${KEY_ALIAS:?}" "${KEY_PASSWORD:?}"
+          key="$RUNNER_TEMP/android-signing.jks"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$key"
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          keytool -exportcert -keystore "$key" -storepass:env KEYSTORE_PASSWORD -alias "$KEY_ALIAS" | sha256sum | cut -d' ' -f1 > expected-cert.txt
+          grep -Fxq "Signer #1 certificate SHA-256 digest: $(cat expected-cert.txt)" previous-signing.txt
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out signed.apk app-debug.apk
+      - name: Verify signed APK and record provenance
+        env:
+          SOURCE_SHA: ${{ needs.request.outputs.source }}
+        run: |
+          set -euo pipefail
+          APK=signed.apk
+          BUILD_TOOLS=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs --min-sdk-version 23 "$APK" > signing.txt
+          EXPECTED=$(cat expected-cert.txt)
+          grep -Fxq 'Number of signers: 1' signing.txt
+          grep -Fxq "Signer #1 certificate SHA-256 digest: $EXPECTED" signing.txt
+          "$BUILD_TOOLS/aapt" dump badging "$APK" > badging.txt
+          cmp candidate-badging.txt badging.txt
+          grep -q "package: name='com.xiaqui.ipmsg'" badging.txt
+          grep -q "sdkVersion:'23'" badging.txt
+          # Extract the real package version from the signed APK.
+          VERSION_CODE=$(sed -n "s/^package: .*versionCode='\\([^']*\\)'.*/\\1/p" badging.txt | head -1)
+          VERSION_NAME=$(sed -n "s/^package: .*versionName='\\([^']*\\)'.*/\\1/p" badging.txt | head -1)
+          [[ "$VERSION_CODE" =~ ^[0-9]+$ ]] && test "$VERSION_CODE" -gt 0
+          [[ "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          APK_NAME="IPMessenger-v${VERSION_NAME}.apk"
+          cp "$APK" "$APK_NAME"
+          sha256sum "$APK_NAME" > SHA256SUMS
+          {
+            echo "APK_NAME=$APK_NAME"
+            echo "VERSION_NAME=$VERSION_NAME"
+            echo "VERSION_CODE=$VERSION_CODE"
+          } >> "$GITHUB_ENV"
+          printf 'source_sha=%s\nrun_id=%s\n' "$SOURCE_SHA" "$GITHUB_RUN_ID" > provenance.txt
+          printf 'apk_size=%s\nversion_name=%s\nversion_code=%s\n' "$(stat -c %s "$APK_NAME")" "$VERSION_NAME" "$VERSION_CODE" >> provenance.txt
+          cat signing.txt SHA256SUMS provenance.txt
+      - name: Publish verified normal Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ needs.request.outputs.source }}
+          PR: ${{ needs.request.outputs.pr }}
+        run: |
+          set -euo pipefail
+          : "${APK_NAME:?}" "${VERSION_NAME:?}" "${VERSION_CODE:?}"
+          TAG="ipmsg-v${VERSION_NAME}"
+          TITLE="IP Messenger v${VERSION_NAME} (code ${VERSION_CODE})"
+          REPO="repos/$GITHUB_REPOSITORY"
+          gh api "$REPO/pulls/$PR" |
+            jq -e --arg sha "$SOURCE_SHA" --arg repo "$GITHUB_REPOSITORY" '
+              .state == "open" and .base.ref == "main" and .base.repo.full_name == $repo
+              and .head.repo.full_name == $repo and .head.sha == $sha' >/dev/null
+          releases=$(gh api --paginate "$REPO/releases?per_page=100")
+          jq -se --arg tag "$TAG" --arg code "$VERSION_CODE" \
+            'all(.[][]; .tag_name != $tag and .tag_name != ($tag + "-preview")
+              and ((.body // "" | split("\n") | map(rtrimstr("\r")) | index("version_code=" + $code)) == null))' <<<"$releases" >/dev/null
+          refs=$(gh api "$REPO/git/matching-refs/tags/$TAG")
+          jq -e --arg ref "refs/tags/$TAG"             'all(.[]; .ref != $ref and .ref != ($ref + "-preview"))' <<<"$refs" >/dev/null
+          printf 'Signed Android APK.\n\nversion_name=%s\nversion_code=%s\nsource_sha=%s\nrun_id=%s\nrun_attempt=%s\n' \
             "$VERSION_NAME" "$VERSION_CODE" "$SOURCE_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > release-notes.txt
           # Keep the assets private as a draft until every downloaded-byte check passes.
           gh release create "$TAG" \
@@ -115,7 +216,6 @@ jobs:
             --title "$TITLE" \
             --notes-file release-notes.txt \
             --draft \
-            --prerelease \
             "$APK_NAME" SHA256SUMS provenance.txt signing.txt badging.txt
 
           # Drafts can be briefly absent from the release listing immediately after creation.
@@ -129,6 +229,9 @@ jobs:
             sleep 2
           done
           test -n "$RELEASE_ID"
+          gh api "$REPO/releases/$RELEASE_ID" |
+            jq -e --arg sha "$SOURCE_SHA" --arg tag "$TAG" '
+              .draft and (.prerelease | not) and .target_commitish == $sha and .tag_name == $tag' >/dev/null
           ASSET_ID=$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" --paginate \
             --jq ".[] | select(.name == \"$APK_NAME\") | .id" | head -1)
           ASSET_SIZE=$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" --paginate \
@@ -148,19 +251,25 @@ jobs:
 
           BUILD_TOOLS=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs --min-sdk-version 23 "release-verify/$APK_NAME" > release-signing.txt
-          EXPECTED_CERT=$(keytool -exportcert -keystore "$ANDROID_KEYSTORE_FILE" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" | sha256sum | cut -d' ' -f1)
-          grep -qi "certificate SHA-256 digest: $EXPECTED_CERT" release-signing.txt
+          EXPECTED_CERT=$(cat expected-cert.txt)
+          grep -Fxq "Signer #1 certificate SHA-256 digest: $EXPECTED_CERT" release-signing.txt
 
-          # Only verified assets become visible as a prerelease.
+          refs=$(gh api "$REPO/git/matching-refs/tags/$TAG")
+          jq -e --arg ref "refs/tags/$TAG" --arg sha "$SOURCE_SHA" '
+            all(.[]; .ref != $ref or (.object.type == "commit" and .object.sha == $sha))' <<<"$refs" >/dev/null
+
+          # Publish only after verifying the draft asset.
           gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" \
-            -F draft=false -F prerelease=true > release-published.json
+            -F draft=false -F prerelease=false > release-published.json
           test "$(jq -r '.draft' release-published.json)" = "false"
-          test "$(jq -r '.prerelease' release-published.json)" = "true"
+          test "$(jq -r '.prerelease' release-published.json)" = "false"
           test "$(jq -r '.tag_name' release-published.json)" = "$TAG"
+          gh api "$REPO/git/ref/tags/$TAG" |
+            jq -e --arg sha "$SOURCE_SHA" '.object.type == "commit" and .object.sha == $sha' >/dev/null
           RELEASE_URL=$(jq -r '.html_url' release-published.json)
           test -n "$RELEASE_URL"
           {
-            echo "### Test prerelease verified"
+            echo "### Android Release verified"
             echo "- Source SHA: \`$SOURCE_SHA\`"
             echo "- Release ID: \`$RELEASE_ID\`"
             echo "- APK asset ID: \`$ASSET_ID\`"
