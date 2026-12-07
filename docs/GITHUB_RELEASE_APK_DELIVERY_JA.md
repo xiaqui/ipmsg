@@ -4,16 +4,15 @@
 
 ## PR #41の初回導入
 
-1. 倫の再品質審査と社長の初回導入承認を得る。対象repoのmainを保護し、配送workflowと配送要求を承認済みの変更だけが更新できるようにする。force pushと削除を制限し、承認済み操作の経路を確保する。
-2. GitHubの `android-release` Environmentでデプロイ可能なブランチを `main` のみに限定する。タグ規則は追加しない。既存の4つの署名Secretsを同じ名前でこのEnvironmentに移す。repo／組織から同じ鍵が当repoの内部ブランチへ提供されないよう旧scopeの値または対象repoへの付与を外す。値を表示せず、メタデータと設定で確認する。保護または鍵の境界が確認できなければ配送要求を投入しない。
-3. 審査済みPR headから次の4ファイルだけをmainへ先行反映する。既存CIから正式鍵参照を除く2本とRelease定義に加え、タグ対象とのworkflowツリー照合に必要なWindows CIを含む。Windows CIの変更はStore.kt差分時の互換試験トリガーだけで、Windows Release定義には触れない。
+1. 倫の再品質審査と社長の初回導入承認を得る。配送workflowは既存の `KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD` を署名stepで参照する。内部ブランチがworkflowを変更した場合のSecretsへのアクセス制限は、今回の導入とは別の権限強化課題とする。鍵漏洩や旧APKとの証明書不一致が判明した場合は配送を停止する。
+2. 審査済みPR headから次の4ファイルだけをmainへ先行反映する。既存CIから正式鍵参照を除く2本とRelease定義に加え、タグ対象とのworkflowツリー照合に必要なWindows CIを含む。Windows CIの変更はStore.kt差分時の互換試験トリガーだけで、Windows Release定義には触れない。
    - `.github/workflows/build-android-apk.yml`
    - `.github/workflows/build-latest-signed-artifact.yml`
    - `.github/workflows/release-android-apk.yml`
    - `.github/workflows/windows-ci.yml`
 
    最新mainからの独立差分で実施する。例えば隔離ブランチで `git restore --source=<審査済みSHA> --staged --worktree -- <上記4パス>` として、`git diff --cached --name-only` と内容を確認する。製品PRのマージはこの段階では不要。配送要求ファイルを含まない先行反映では新Releaseは発火しない。反映後、mainと審査対象SHAの `git rev-parse <ref>:.github/workflows` が一致すること、古いAndroid配送runが待機・実行中でないことを確認する。
-4. 倫の審査と配送承認が指すSHAがPR #41の現在のheadと一致することを再確認し、信頼済みmainへ `.github/release/request.json` だけを変更した承認済みコミットを反映する。内容は `{"pr":41,"head":"<審査済みの40桁SHA>","version":"0.6.0","code":7}`。製品PRにはこのファイルを追加しない。通常のPR push、製品merge、旧 `[release-test]`、手動dispatchでは配送は起動しない。
+3. 倫の審査と配送承認が指すSHAがPR #41の現在のheadと一致することを再確認し、信頼済みmainへ `.github/release/request.json` だけを変更した承認済みコミットを反映する。内容は `{"pr":41,"head":"<審査済みの40桁SHA>","version":"0.6.0","code":7}`。製品PRにはこのファイルを追加しない。通常のPR push、製品merge、旧 `[release-test]`、手動dispatchでは配送は起動しない。
 
 ## 署名・公開・検収
 

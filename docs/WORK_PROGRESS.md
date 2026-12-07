@@ -1,3 +1,13 @@
+# PR #41 配送設定の差戻し対応（2026-12-07 JST）
+
+第1.0.1節に従い、配送workflowの署名jobから `environment: android-release` を削除。AGENTS・README・配送手順を既存の署名Secretsを使う手順に揃えた。以下の第1.0節当時のEnvironment・Secrets移設・main保護の導入条件は、第1.0.1節で撤回済み。内部ブランチのworkflow改変時のSecretsアクセス制限は、権限強化の別課題。漏洩や署名証明書の不一致が判明した場合は配送を停止する。
+
+- 基準 `569444ddb167883830d5f8d0b08e2ab2fdb7b60c`。合格済み `4ee96aa` から基準への変更はTASKのみ。今回、workflowの意味上の差分はEnvironment指定の削除1行。mainの要求ファイルによる起動、指定SHA・版・既存証明書・公開物の照合、鍵なしビルド、別runnerの正式署名を維持。初回導入は承認後に既定の4 workflowをmainへ先行反映する。
+- YAMLの差分比較、全runブロックのBash構文、起動条件、既存4 Secretsの参照箇所、文書・初回導入範囲、製品とWindows Releaseの差分なしを確認。独立担当 Codex `review` の未解決P0〜P2なし。合格済みAndroid・デバッグ鍵APK・Windows CIと、使い捨て鍵でのAPI 23再署名結果を再利用。
+- Draft PR #41で倫の再審査待ち。正式鍵使用、main反映・配送要求、正式Release、merge、GitHub設定変更は未実施。
+
+---
+
 # PR #41 Android配送方式の共通化（2026-12-07 JST）
 
 状態：配送差分を倫の再審査へ提出。製品審査合格head `6d7272b972a3be3d1fb65e89ffd6d54a89adf6a5` の app / windows 差分はゼロ。main `0c6195253e34ba0a320a9a2f756b47abd75edef5`、公開済みAndroid版は0.5.1-preview。0.6.0の通常・previewタグと公開Releaseの衝突なし。

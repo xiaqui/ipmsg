@@ -96,7 +96,6 @@ jobs:
 
   sign-and-release:
     needs: [request, build]
-    environment: android-release
     runs-on: ubuntu-latest
     permissions:
       contents: write

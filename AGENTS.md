@@ -30,7 +30,7 @@ Run relevant Android/Windows tests, lint/build checks, protocol compatibility te
 ## Android 配送と検収（0.6.0以降）
 
 - 自動テスト・倫の品質審査 → 審査済みPR headの正式署名・通常Release → AppDate実機検収 → 社長「まじおk」 → 製品PRのmerge。検収に使ったRelease APKをそのまま配布に用いる。
-- 配送依頼は信頼済みmainに置く。正式鍵はmain限定の配送Environmentから署名工程に渡す。PR CI・ビルドと署名は別runnerで実行する。
+- 配送依頼は信頼済みmainに置く。既存の正式署名Secretsは配送workflowの署名工程で参照する。内部ブランチがworkflowを変更した場合のSecretsへのアクセス制限は権限強化の別課題とする。PR CI・ビルドと署名は別runnerで実行する。
 - Releaseはsource SHA、run、公開asset、サイズ、SHA-256、署名で確認する。初回導入・停止時の照合は [配送手順](docs/GITHUB_RELEASE_APK_DELIVERY_JA.md) に従う。Windows配送は既存手順に従う。
 
 ## Progress

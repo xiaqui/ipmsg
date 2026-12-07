@@ -79,6 +79,6 @@ gradle testDebugUnitTest lintDebug assembleDebug
 
 0.6.0以降は、倫が審査したPR headを指定し、正式署名済みAPKを通常のGitHub Releaseとして公開します。AppDateで同じAPKを実機検収し、社長承認後に製品PRをマージします。0.6.0の予定名は `IPMessenger-v0.6.0.apk`、タグは `ipmsg-v0.6.0` です。従来の `ipmsg-v0.5.1-preview` は配布履歴として残ります。
 
-**署名APKはdebug variantです。** PR検証はデバッグ鍵を使用し、正式署名は別工程で行います。Windowsのテスト配布EXEはAuthenticode署名を行っていません。
+**署名APKはdebug variantです。** PR検証はデバッグ鍵を使用し、正式署名は信頼済みmainから起動する別工程で既存の署名Secretsを使用します。Windowsのテスト配布EXEはAuthenticode署名を行っていません。
 
 配布履歴・実機確認は [docs/WORK_PROGRESS.md](docs/WORK_PROGRESS.md)、実機手順は [docs/TESTING.md](docs/TESTING.md)、署名Releaseの手順は [docs/GITHUB_RELEASE_APK_DELIVERY_JA.md](docs/GITHUB_RELEASE_APK_DELIVERY_JA.md) に記録します。新規配布はGitHub Releasesを基本とし、過去のGoogle Drive固定リンクは移行・整理方針を検討中です。既存リンクやファイルは無断で削除・上書きしません。
