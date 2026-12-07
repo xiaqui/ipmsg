@@ -1,3 +1,14 @@
+# PR #41 0.6.0 正式配送・実機検収・統合完了（2026-12-08 JST）
+
+- PR #41は社長「まじおk」により実機検収合格・merge承認。審査・公開対象 `77ff96a250c83a594c519790f65b0c4ef4e26758`、merge `00144c0155b00a832387abee625264290afc1a1c`。実機の機種・項目別詳細は未報告。
+- [通常Release 0.6.0/code 7](https://github.com/xiaqui/ipmsg/releases/tag/ipmsg-v0.6.0)、APK `IPMessenger-v0.6.0.apk`、SHA-256 `72bea0663d09e81c296ca6fad2ff8f547e9d6250f75c1ba3062b328e3e1ffe1c`。[配送run 47844703590](https://github.com/xiaqui/ipmsg/actions/runs/47844703590) は全job成功。旧失敗はBuild-Tools 35.0.0固定で解消。正式鍵分離、送信履歴オプション、個別返信、配送共通化は完了。通信プロトコル変更なし。検収APKをそのまま維持し、merge後の再配送は行わない。
+- 初回導入完了。Environment・追加Secrets・設定変更なし。残る内部branchのSecrets権限強化、非debug化、その他TODOは別件。次回Android配送前に旧版照合の0.5.1固定を既存公開Android Releaseから直近版を取得する最小修正に変更する（新設定・台帳なし）。
+
+- Build-Tools固定4箇所は論君の途中保存headを倫が引き継いで審査。鍵なし旧APK検証run [47844424698](https://github.com/xiaqui/ipmsg/actions/runs/47844424698) 成功。別エージェントの再レビューは行わず、実装者と別の倫が全修正差分を審査。検証workflowは削除済み、検証branchは残存。正式配送runは既存鍵での署名・再取得検証まで成功。
+- 先行反映 `70d981ccc12e71ad37fc34fa2be04e5dca89d34b`、配送要求 `1db624766feaf602d2031f3147a29c0927058b97`。merge後の製品ツリーは公開対象と同一（差分はmainの配送要求ファイルのみ）。[社長承認・審査記録](https://github.com/xiaqui/ipmsg/pull/41#issuecomment-7487191707)。
+
+---
+
 # PR #41 配送設定の差戻し対応（2026-12-07 JST）
 
 第1.0.1節に従い、配送workflowの署名jobから `environment: android-release` を削除。AGENTS・README・配送手順を既存の署名Secretsを使う手順に揃えた。以下の第1.0節当時のEnvironment・Secrets移設・main保護の導入条件は、第1.0.1節で撤回済み。内部ブランチのworkflow改変時のSecretsアクセス制限は、権限強化の別課題。漏洩や署名証明書の不一致が判明した場合は配送を停止する。

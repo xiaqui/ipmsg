@@ -2,7 +2,11 @@
 
 倫の品質審査 → 審査済みPR headの正式署名・通常Release → AppDate実機検収 → 社長「まじおk」 → 同一headの製品PRをmerge。実機で検収したRelease APKが配布物となる。
 
-## PR #41の初回導入
+## 現在の状態
+
+0.6.0/code 7は初回導入、通常Release、実機検収、PR #41のmergeまで完了済み。以下の初回先行反映を繰り返さない。次回は品質合格後の指定headで配送要求を更新する。配送workflowが変更された場合だけ必要な差分を先行反映する。署名・検証はBuild-Tools 35.0.0固定。次回配送前に旧0.5.1 APK固定照合を直近公開Android版の取得へ最小修正する。追加Environment・Secrets移設・再配送は不要。
+
+## PR #41の初回導入（完了済み・履歴）
 
 1. 倫の再品質審査と社長の初回導入承認を得る。配送workflowは既存の `KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD` を署名stepで参照する。内部ブランチがworkflowを変更した場合のSecretsへのアクセス制限は、今回の導入とは別の権限強化課題とする。鍵漏洩や旧APKとの証明書不一致が判明した場合は配送を停止する。
 2. 審査済みPR headから次の4ファイルだけをmainへ先行反映する。既存CIから正式鍵参照を除く2本とRelease定義に加え、タグ対象とのworkflowツリー照合に必要なWindows CIを含む。Windows CIの変更はStore.kt差分時の互換試験トリガーだけで、Windows Release定義には触れない。
