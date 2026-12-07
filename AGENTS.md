@@ -27,12 +27,11 @@ These instructions apply to `xiaqui/ipmsg`. The first active section of `TASK.md
 
 Run relevant Android/Windows tests, lint/build checks, protocol compatibility tests, and `git diff --check`. Follow this repository's current Release-based distribution workflow. Trace source SHA to run/release/asset, downloaded file, hash/signature, and device test. Do not use another product's fixed destination or confuse an artifact with a release asset.
 
-## 検収用Releaseの工程順（2026-11-22確定）
+## Android 配送と検収（0.6.0以降）
 
-- Android実機検収には、端末にインストールできる署名APKが必要。現在のipmsgでは署名Releaseを完成mainから配布するため、**自動テスト・レビュー → 承認済みPRマージ → mainから署名Release → 実機検収**の順とする。
-- **実機合格を、検収用APKのマージやRelease公開の必須前提にしない。** 逆に、CI成功を実機合格やRelease配送完了と混同しない。製品の正式完了判定は実機検収後。
-- マージ・配送はそのタスクで承認された範囲内のみ実行。承認済みなら実機未検収を理由にDraftへ戻して工程を循環させない。P0/P1未解決・CI失敗・署名不一致があればマージ/配送を止めて対処する。
-- Releaseの成否はActions run、公開Asset、source SHA、hash、署名の実体で判断し、mainへ特定の公開トリガー付きpushをしただけで成功と記録しない。文書更新のみでReleaseを再実行しない。
+- 自動テスト・倫の品質審査 → 審査済みPR headの正式署名・通常Release → AppDate実機検収 → 社長「まじおk」 → 製品PRのmerge。検収に使ったRelease APKをそのまま配布に用いる。
+- 配送依頼は信頼済みmainに置く。正式鍵はmain限定の配送Environmentから署名工程に渡す。PR CI・ビルドと署名は別runnerで実行する。
+- Releaseはsource SHA、run、公開asset、サイズ、SHA-256、署名で確認する。初回導入・停止時の照合は [配送手順](docs/GITHUB_RELEASE_APK_DELIVERY_JA.md) に従う。Windows配送は既存手順に従う。
 
 ## Progress
 

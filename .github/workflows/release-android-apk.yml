@@ -14,6 +14,9 @@ concurrency:
 
 jobs:
   request:
+    permissions:
+      contents: read
+      pull-requests: read
     if: github.repository == 'xiaqui/ipmsg' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
@@ -97,6 +100,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      pull-requests: read
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -105,9 +109,24 @@ jobs:
         env:
           EXPECTED_VERSION: ${{ needs.request.outputs.version }}
           EXPECTED_CODE: ${{ needs.request.outputs.code }}
+          SOURCE_SHA: ${{ needs.request.outputs.source }}
+          PR: ${{ needs.request.outputs.pr }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          VERSION_CODE=$EXPECTED_CODE
+          TAG="ipmsg-v$EXPECTED_VERSION"
+          REPO="repos/$GITHUB_REPOSITORY"
+          gh api "$REPO/pulls/$PR" |
+            jq -e --arg sha "$SOURCE_SHA" --arg repo "$GITHUB_REPOSITORY" '
+              .state == "open" and .base.ref == "main" and .base.repo.full_name == $repo
+              and .head.repo.full_name == $repo and .head.sha == $sha' >/dev/null
+          releases=$(gh api --paginate "$REPO/releases?per_page=100")
+          jq -se --arg tag "$TAG" --arg code "$VERSION_CODE" \
+            'all(.[][]; .tag_name != $tag and .tag_name != ($tag + "-preview")
+              and ((.body // "" | split("\n") | map(rtrimstr("\r")) | index("version_code=" + $code)) == null))' <<<"$releases" >/dev/null
+          refs=$(gh api "$REPO/git/matching-refs/tags/$TAG")
+          jq -e --arg ref "refs/tags/$TAG"             'all(.[]; .ref != $ref and .ref != ($ref + "-preview"))' <<<"$refs" >/dev/null
           tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           "$tools/aapt" dump badging app-debug.apk > candidate-badging.txt
           grep -Fq "package: name='com.xiaqui.ipmsg' versionCode='$EXPECTED_CODE' versionName='$EXPECTED_VERSION'" candidate-badging.txt
@@ -184,8 +203,9 @@ jobs:
               .state == "open" and .base.ref == "main" and .base.repo.full_name == $repo
               and .head.repo.full_name == $repo and .head.sha == $sha' >/dev/null
           releases=$(gh api --paginate "$REPO/releases?per_page=100")
-          jq -se --arg tag "$TAG" \
-            'all(.[][]; .tag_name != $tag and .tag_name != ($tag + "-preview"))' <<<"$releases" >/dev/null
+          jq -se --arg tag "$TAG" --arg code "$VERSION_CODE" \
+            'all(.[][]; .tag_name != $tag and .tag_name != ($tag + "-preview")
+              and ((.body // "" | split("\n") | map(rtrimstr("\r")) | index("version_code=" + $code)) == null))' <<<"$releases" >/dev/null
           refs=$(gh api "$REPO/git/matching-refs/tags/$TAG")
           jq -e --arg ref "refs/tags/$TAG"             'all(.[]; .ref != $ref and .ref != ($ref + "-preview"))' <<<"$refs" >/dev/null
           printf 'Signed Android APK.\n\nversion_name=%s\nversion_code=%s\nsource_sha=%s\nrun_id=%s\nrun_attempt=%s\n' \

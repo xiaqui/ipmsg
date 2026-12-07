@@ -1,3 +1,15 @@
+# PR #41 Android配送方式の共通化（2026-12-07 JST）
+
+状態：配送差分を倫の再審査へ提出。製品審査合格head `6d7272b972a3be3d1fb65e89ffd6d54a89adf6a5` の app / windows 差分はゼロ。main `0c6195253e34ba0a320a9a2f756b47abd75edef5`、公開済みAndroid版は0.5.1-preview。0.6.0の通常・previewタグと公開Releaseの衝突なし。
+
+- Bubble mainの要求ファイル方式、署名・公開スクリプト、通常Releaseの実績を照合。ipmsgは `ipmsg-v0.6.0` / `IPMessenger-v0.6.0.apk` を採用。AppDateの既存GitHub取得が扱う通常Releaseの単一APKと、package・versionCode・署名による更新判定に対応する。
+- main専用の要求検証jobが対象PR・repo・head・版指定を固定する。鍵なしjobはそのSHAをビルドし、候補APKだけを別runnerの署名工程に渡す。公開済み旧APKを取得して証明書を照合し、署名後はドラフトからAPKを再取得してサイズ・SHA-256・署名を検証する。mergeや通常CIからの配送経路は持たない。
+- ローカルでworkflow YAMLと全runブロックのBash構文を検査。Git一時repo、GitHub API/Androidツールの模擬応答で、正常な要求、SHA/PR repo不一致、無効SHA、通常コミット拒否、checkout/workflowツリー不一致、APK版不一致、preview/タグ/versionCode衝突、鍵なし停止、公開操作直前の分岐を確認。実Releaseへの書き込みは試験せず。差分検査合格。
+- Android 157件・Lint・debug署名、Windows双方向互換・EXE、API23使い捨て鍵での再署名結果を再利用。今回は製品試験や署名コマンドを変更していない。独立担当 Codex `review` が配送差分を確認。P1の初回反映ファイル不足は4 workflowの明示とツリー照合手順で、P2の署名後の衝突・PR更新検出は署名前の再検査で解消。再レビューで未解決P0〜P2なし。
+- 公開API上mainのprotectedはfalse、Environmentはcopilotのみ、Secrets一覧はHTTP 401。正式鍵scopeは未確認。main保護と `android-release` Environmentのmain制限・旧scopeからの鍵アクセス除去を確認するまで正式配送は停止。初回main導入、要求投入、正式鍵使用、公開、設定変更、製品mergeは未実施。AppDate検収も未実施。[初回導入・検収手順](GITHUB_RELEASE_APK_DELIVERY_JA.md)
+
+---
+
 # PR #41 倫の追加確認結果（2026-12-06 JST）
 
 **P2の再署名経路を検証済み。Draftのまま再審査へ返す。** 審査対象 `50090245859129f3329998b31d44decaf1818598` から指示追加時点 `a5dd8021c5eaa0e893ee71f1b4da4be32a99a96e` まではTASK.mdのみの差分。今回も文書のみ更新し、製品・workflowは同じため既存CIを採用。
