@@ -182,6 +182,14 @@ M8-1：iPhone共有メニューからAndroidへ文章・URLを片方向送信。
 - 対象：`xiaqui/ipmsg`、`xiaqui/overlay`、`xiaqui/appdate`、`xiaqui/market-weather`。各repoのmainと、**実際に署名workflowが参照するbranch**（mainと同じなら二重登録しない）のbranch protection/rulesetsを調査。レビュー、必須status checks、force push・削除制限、workflow/署名設定変更の承認経路を検討する。
 - 既存の自動更新・Pages・Release・Work運用を止めない最小権限を設計し、GitHubの現在のプラン・公開設定とruleset可用性を確認してから設定する。**GitHub設定操作は別工程**。branch保護を設定済みと扱わない。
 
+### LAN：NoRoot Firewall併用時の通信制限を調査・改善（2026-12-08、未着手）
+
+- 社長の実機観察：NoRoot Firewall稼働中、ipmsg自体はFirewallに感知されないが、一部機能が制限される。対象端末・制限される機能・VPN設定は未特定。
+- 現行LanEngineはVPNをLAN候補から除外し、UDP探索送信とTCP接続では物理ネットワークを明示する一方、UDP/TCP受信待受は通常のソケットを使う。この経路差が原因か調査する。
+- 目的：Firewallを停止せず、利用者とVPNの設定が許可するLAN内通信で端末探索・本文・ACK・ファイル送受信を安定させる。送受信の経路整合、プロセス全体のネットワーク指定（bindProcessToNetwork）の適否、Wi-Fi切断・復帰、終了時の解除と副作用を比較検討する。VPNの迂回禁止・遮断設定は尊重し、無断で制限を回避しない。
+- Android 6以降の実機でFirewall有無・許可設定別に探索、双方向通信、ACK、保留再送、ファイル、常駐ON/OFFを比較し、現行の認証・LAN限定・通信プロトコル・Windows互換を維持する。実機ログで原因を確認するまで完全な改善を保証しない。
+- 今回はTODO登録のみ。実装方式・優先順位は未確定。別途指示までコード・設定・配送は変更しない。
+
 ### 配送：一般配布APKの非debug化（P1）
 
 - 現在の署名workflowは`assembleDebug`・debug variantの署名APKをReleaseしている。一般配布の非debug（release variant）への移行を調査・実装対象とする。現行の固定証明書、`applicationId`、Android 6（API23）互換、versionCode単調増加、データ上書き維持、同一APKの再ダウンロード検査を保持する。
