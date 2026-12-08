@@ -1,17 +1,43 @@
-# TASK — IP Messenger 0.6.0：署名分離と送信・返信の改善
+# TASK — IP Messenger：NoRoot Firewall併用時のLAN通信改善
 
 repo: xiaqui/ipmsg
-parent: ipmsg.ch
+parent: ipmsg.rin
 更新：2026-12-08 JST
-状態：**0.6.0 正式Release・実機検収・PR #41 merge完了。現行実行対象なし。**
+状態：**NoRoot Firewall併用時のLAN通信改善が現行実行対象。0.6.0のPR #41は完了済み。**
 基準：0.5.1 / versionCode 6。確認時mainは `3c2b7d49771b8a2f8f7b53be72d791c17f4d0226`、open PRなし。着手時に最新main・PR・CI・Releaseを再照合する。0.5.1-previewのReleaseとAPK名は確認済み、実機①〜⑤合格は下記記録の範囲のみ。旧版APKの再配送は行わない。
+
+## 現行TASK：NoRoot Firewall併用時のLAN通信改善
+
+repo: xiaqui/ipmsg
+parent: ipmsg.rin
+基準main: `ed89a1bd0035afbdbecf05d9d25ea1c42f04620d`（起動時は最新mainを再取得）
+状態：未着手。論君は本節のみ実行し、既存の完了記録や別TODOを再実行しない。新規branch・Draft PRで作業する。
+
+### 目的と調査
+
+NoRoot Firewall稼働中、ipmsgがFirewall側に感知されない一方で一部機能が制限されるという社長の実機観察を受け、Firewallを停止せず、利用者・VPN設定が許可するLAN内通信を安定させる。機種・OS・制限される具体的機能・VPN設定は未特定であり、現時点で原因や完全改善は確定していない。
+
+- 現行の `LanEngine.kt`、`LanRuntime.kt`、関連ネットワーク方針・診断と既存試験を確認する。UDP探索送信・TCP接続のネットワーク指定と通常の受信待受の経路差を仮説として、Androidの公開API仕様・VPN制約・実測で検証する。探索、送受信、ACK、ファイル、常駐受信、Wi-Fi切断・復帰を区別する。
+- 既存の診断機能を利用し、必要であれば許可状態・経路の選択・失敗段階が分かる最小の診断改善を行う。実機環境がない場合は未確認条件と社長が行う短い比較手順を記録する。端末識別情報・IP・本文・秘密鍵等を公開repoへ持ち込まない。
+- 実装案は許可されたLAN経路の整合を取る最小構成を優先。プロセス単位の経路指定は他の通信への副作用とVPN設定への適合を含めて適否を判断し、根拠なく採用しない。利用者または管理者が禁止した通信を回避する機構、VPNの無断除外・停止、制限の解除、外部ネットワークへの拡張は禁止。VPNの制約で成立しない場合は停止・診断し、設定に沿った代替策を報告する。
+
+### 変更範囲・検証・完了条件
+
+- 原因と改善策に根拠が得られた範囲でAndroid側を最小修正する。再現・検証ができず安全な修正を確定できない場合は無理に通信経路を変更せず、調査結果・必要な診断・実機確認手順を提出する。
+- Android 6/API23対応、既存のLAN限定・端末承認・暗号化・ACK・再送・重複排除・ファイル整合性、受信常駐ON/OFF、既存DBとプロトコルv1、Windows互換を維持。新しい権限・設定・依存・状態管理を安易に増やさない。Windows製品、M8-1、他repo、署名権限強化、非debug化には着手しない。
+- 既存のForegroundLanTransportTest、ForegroundLanTest、LanSessionControllerTest、MessengerTest、FileTransferRuntimeTest等から影響範囲の回帰と必要な新規試験を選ぶ。許可された経路での探索・双方向通信・ACK・保留再送・ファイル、VPNによる拒否時の安全停止、ネットワーク喪失・復帰、常駐ON/OFF、API23互換を確認。既存合格証跡を再利用し、変更に必要なCI・lint・buildとWindows双方向互換検証を行う。物理端末試験と自動試験は区別し、NoRoot Firewallの実機結果を捏造しない。
+- 実際に製品修正が成立し次版検収が必要な場合、候補はAndroid 0.6.1/code8（最新公開版との衝突を着手時に確認）。次回配送に必要な旧0.5.1固定照合の解消は前回完了記録に従い、既存の通常Android ReleaseとAPK実体から直近版の版・署名を取得する最小差分のみ同PRで準備してよい。Windows ZIP・draft・試験配布を直近正式Android版と混同しない。Build-Tools 35.0.0、既存Secrets、署名分離、衝突停止、同一APK配布を維持。調査のみの場合は版・配送workflowを変更しない。
+- 各区切りで差分を点検してcommit/pushし、利用枠切れでも再開できるようDraft PRと `docs/WORK_PROGRESS.md` に基準SHA・試験・未検証・次工程を保存。独立レビューを実施しP0/P1を解消、P2を修正または理由を記録する。最終head・CI・実機検収項目を倫に返す。
+- **停止条件：Draft PR・調査/実装・必要なCI・独立レビュー・引継ぎまで。正式鍵使用、正式配送、Release公開、main変更、merge、GitHub設定変更は禁止。** 実機が必要なら未検収として倫へ返す。正式配送以降は従来の倫の品質審査→通常Release→AppDate実機検収→社長「まじおk」→mergeとする。検収後の再ビルド・再署名・再配送は不要。
+
+---
 
 ## 0. 0.6.0 完了記録（2026-12-08 JST）
 
 - PR #41は社長「まじおk」により実機検収合格・merge承認。審査・公開対象 `77ff96a250c83a594c519790f65b0c4ef4e26758`、merge `00144c0155b00a832387abee625264290afc1a1c`。実機の機種・項目別詳細は未報告。
 - [通常Release 0.6.0/code 7](https://github.com/xiaqui/ipmsg/releases/tag/ipmsg-v0.6.0)、APK `IPMessenger-v0.6.0.apk`、SHA-256 `72bea0663d09e81c296ca6fad2ff8f547e9d6250f75c1ba3062b328e3e1ffe1c`。[配送run 47844703590](https://github.com/xiaqui/ipmsg/actions/runs/47844703590) は全job成功。旧失敗はBuild-Tools 35.0.0固定で解消。正式鍵分離、送信履歴オプション、個別返信、配送共通化は完了。通信プロトコル変更なし。検収APKをそのまま維持し、merge後の再配送は行わない。
 - 初回導入完了。Environment・追加Secrets・設定変更なし。残る内部branchのSecrets権限強化、非debug化、その他TODOは別件。次回Android配送前に旧版照合の0.5.1固定を既存公開Android Releaseから直近版を取得する最小修正に変更する（新設定・台帳なし）。
-- 第1節は完了済みの履歴。現行実行対象なし。M8-1等は別途社長の指示待ち。
+- 第1節は完了済みの履歴。現行実行対象は冒頭のNoRoot Firewall対策のみ。M8-1等は別途社長の指示待ち。
 
 ## 1. 完了済みタスク（履歴）：自動テストの正式鍵分離・送信履歴オプション・個別返信修正
 
@@ -182,13 +208,13 @@ M8-1：iPhone共有メニューからAndroidへ文章・URLを片方向送信。
 - 対象：`xiaqui/ipmsg`、`xiaqui/overlay`、`xiaqui/appdate`、`xiaqui/market-weather`。各repoのmainと、**実際に署名workflowが参照するbranch**（mainと同じなら二重登録しない）のbranch protection/rulesetsを調査。レビュー、必須status checks、force push・削除制限、workflow/署名設定変更の承認経路を検討する。
 - 既存の自動更新・Pages・Release・Work運用を止めない最小権限を設計し、GitHubの現在のプラン・公開設定とruleset可用性を確認してから設定する。**GitHub設定操作は別工程**。branch保護を設定済みと扱わない。
 
-### LAN：NoRoot Firewall併用時の通信制限を調査・改善（2026-12-08、未着手）
+### LAN：NoRoot Firewall併用時の通信制限を調査・改善（2026-12-08、現行TASKへ移行・登録時の履歴）
 
 - 社長の実機観察：NoRoot Firewall稼働中、ipmsg自体はFirewallに感知されないが、一部機能が制限される。対象端末・制限される機能・VPN設定は未特定。
 - 現行LanEngineはVPNをLAN候補から除外し、UDP探索送信とTCP接続では物理ネットワークを明示する一方、UDP/TCP受信待受は通常のソケットを使う。この経路差が原因か調査する。
 - 目的：Firewallを停止せず、利用者とVPNの設定が許可するLAN内通信で端末探索・本文・ACK・ファイル送受信を安定させる。送受信の経路整合、プロセス全体のネットワーク指定（bindProcessToNetwork）の適否、Wi-Fi切断・復帰、終了時の解除と副作用を比較検討する。VPNの迂回禁止・遮断設定は尊重し、無断で制限を回避しない。
 - Android 6以降の実機でFirewall有無・許可設定別に探索、双方向通信、ACK、保留再送、ファイル、常駐ON/OFFを比較し、現行の認証・LAN限定・通信プロトコル・Windows互換を維持する。実機ログで原因を確認するまで完全な改善を保証しない。
-- 今回はTODO登録のみ。実装方式・優先順位は未確定。別途指示までコード・設定・配送は変更しない。
+- 登録時点の指示。現在の作業範囲・停止条件は冒頭の現行TASKを優先する。
 
 ### 配送：一般配布APKの非debug化（P1）
 
