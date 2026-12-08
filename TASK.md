@@ -3,17 +3,24 @@
 repo: xiaqui/ipmsg
 parent: ipmsg.rin
 更新：2026-12-09 JST
-状態：**PR #42の追加調査合格。実機EPERM確認に基づくVPN通常経路への対応が現行実行対象。0.6.0のPR #41は完了済み。**
-基準：公開済み0.6.0 / versionCode 7。着手時に最新main・PR #42・CI・Releaseを再照合する。旧版APKの再配送は行わない。
+状態：**0.6.1 / PR #42の基本通信実機検収・正式配送・merge完了。現行実行タスクなし。次の指示待ち。**
+基準：公開済み0.6.1 / versionCode 8。次回着手時に最新main・PR・CI・Releaseを再照合する。旧版APKの再配送は行わない。
 
-## 現行TASK：NoRoot Firewall併用時のLAN通信改善
+## 0. 0.6.1 完了記録（2026-12-09 JST）
+
+- PR #42は社長「すばらしまじおk」により基本通信の実機検収合格・merge承認。検収対象head `c56c94958da34e0aa274fc102c7b944867460a78`、merge `60887b7721de8d84514e159a5a82c692f186ce94`。統合直後の検収対象との差は配送要求ファイルのみ。
+- 片側NoRoot Firewall ONの同一LANで双方向探索、B（OFF）→A（ON）の本文送信・ACK、Firewallによるipmsg認識を確認。A→Bは当初TCP接続タイムアウトだったが、社長がFirewallでWi-Fi通信を許可すると本文が到着。Firewallの通常の許可設定に従った基本通信の改善を合格とする。両側ON、ファイル転送、常駐受信、Wi-Fi復帰、全OSの実機回帰は未検収。追加製品修正は行わない。
+- [通常Release 0.6.1/code 8](https://github.com/xiaqui/ipmsg/releases/tag/ipmsg-v0.6.1)、APK `IPMessenger-v0.6.1.apk`、SHA-256 `1cc00ef724f4802d52072895d71475d8dc62d1b68ff95a2ac06beb4ac64a9314`、2,205,279 bytes。[配送run 48109905422](https://github.com/xiaqui/ipmsg/actions/runs/48109905422) の全job成功、tag/source一致、最終Android/Windows CI成功。直近正式APKとの署名互換照合も配送jobで成功。検収済みAPKをそのまま維持し、merge後の正式配送を再実行しない。
+- [承認・審査記録](https://github.com/xiaqui/ipmsg/pull/42#issuecomment-7524270633)。次の機能・未検収項目は別途指示待ち。
+
+## 完了済みTASK（履歴）：NoRoot Firewall併用時のLAN通信改善
 
 repo: xiaqui/ipmsg
 parent: ipmsg.rin
 基準main: `3547b573f438b44a5dba90d445dd4844545971dd`（起動時は最新mainを再取得）
-状態：修正・検証待ち。論君は本節の最新追加指示を実行し、合格済みの調査や別TODOを再実行しない。同じDraft PR #42で継続する。
+状態：完了。以下は過去の実装指示であり、再実行しない。
 
-### 最新追加指示：VPN稼働時の通常通信経路への対応（2026-12-09 JST、現行実行対象）
+### 最新追加指示：VPN稼働時の通常通信経路への対応（2026-12-09 JST、完了・履歴）
 
 社長の追加実機診断（公開0.6.0、A=NoRoot Firewall ON、B=OFF、同一LAN）。個人・端末識別情報を除いた観測値のみ記録する。写真そのもの、IP、ネットワークID、端末名・指紋は公開repoへ保存しない。
 
