@@ -1,3 +1,17 @@
+# NoRoot Firewall併用時のLAN経路修正（2026-12-09 JST、PR #42）
+
+基準main `3547b573`、作業開始head `99a32d6`、製品・配送差分の検証対象 `8166dd91416201ba76736ab6383d0c15097d7170`。公開0.6.0/code 7を基準に0.6.1/code 8へ更新。着手時点で0.6.1の通常・previewタグに衝突なし。
+
+- 公開版でA（NoRoot Firewall ON）のTCP試行2件は接続前に失敗し、最終エラーはネットワーク指定時のEPERM。本文1件が保留。AのUDP送信は0、相手UDP受信・探索検証成功は各3。B（OFF）の他端末UDP受信は0。カウンタは累積値。UDPの準備失敗の詳細、Firewallの許可状態、VPN経由のLAN可否は未確定。
+- Androidがアプリに提示した既定NetworkがVPNの場合に限り、そのVPN自体へUDPとTCPのソケットを固定する。TCPの本文とファイルは同じ経路を使用。Androidの公開APIはAPI 23で使用できる。[ConnectivityManager](https://developer.android.com/reference/android/net/ConnectivityManager#getActiveNetwork())・[Network](https://developer.android.com/reference/android/net/Network)。
+- LAN候補のIPv4プレフィックスで宛先を制限し、VPNではサブネットブロードキャストと既知のLAN端末だけに探索を送る。UDP送信直前とTCP接続・書込前に、VPN変更やLAN資格の喪失を確認する。VPNを選んだ送信が失敗した場合は他のネットワークを試さない。VPNなしでは従来のWi-Fi/Ethernet経路を採用。UDP準備失敗を例外型で記録し、停止と競合して送らなかったパケットを送信数に数えない。VPNサービスが使う実際の下位回線や転送可否は実機検収で確認する。
+- 配送は公開済みの直近通常Android Releaseから版付きAPKを取得し、APKのパッケージ、版、versionCode、単一署名者を照合する。最新Releaseの対象asset欠落・版衝突・旧証明書不一致は停止。Build-Tools 35.0.0、正式鍵分離、重複防止を維持。模擬Release一覧で通常・preview・draft・Windowsの区別、直近APK欠落時の停止を確認。Bash構文と差分検査合格。
+- 独立担当Codex `review` のP1（LAN切断後の古い宛先）とP2（直近ReleaseのAPK欠落時に旧版を採用）を修正し、再レビューで解消を確認。追加単体試験はVPN選択、代替経路の禁止、LAN消失・VPN変更時の停止を検証する。OSのVPNソケット操作・EPERMを再現する試験ではない。この検証の限界はP2の残確認として実機検収に引き継ぐ。
+- [Android CI](https://github.com/xiaqui/ipmsg/actions/runs/48108430253) は161件成功、失敗・スキップ0。LintとデバッグAPKの検証も合格。[Windows CI](https://github.com/xiaqui/ipmsg/actions/runs/48108430264) はAndroidとの双方向互換・Windowsパッケージの両jobに合格。
+- 最初の実機検収は同じLANのA/Bで片側FirewallをONにしたまま、設定の許可状態、相互探索、本文双方向と診断を比較する。NoRoot Firewall実機、ファイル、背景受信、Wi-Fi復帰の再検収は未実施。Draft PRで倫の品質審査へ提出。正式鍵使用、正式配送、Release公開、main反映、merge、設定変更は未実施。
+
+---
+
 # 片側Firewall ONの追加調査（2026-12-08 JST、PR #42）
 
 **社長の実機観察**　公開版0.6.0で、A（NoRoot Firewall ON）の一覧にはB（OFF）が見え、Bの一覧にはAが見えなかった。Aから送った本文はBに届かなかった。B→Aの本文は未試験。Aの一覧には既知端末も残るため、この表示だけではBの新しいHELLOを受信した時刻も、通信が通った経路も特定できない。
