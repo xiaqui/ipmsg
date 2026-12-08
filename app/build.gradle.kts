@@ -9,8 +9,8 @@ android {
         applicationId = "com.xiaqui.ipmsg"
         minSdk = 23
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.6.0"
+        versionCode = 8
+        versionName = "0.6.1"
         manifestPlaceholders["appLabel"] = "IP Messenger"
     }
     compileOptions {
