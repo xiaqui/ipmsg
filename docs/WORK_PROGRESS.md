@@ -1,3 +1,12 @@
+# PR #42 0.6.1 正式配送・基本通信実機検収・統合完了（2026-12-09 JST）
+
+- PR #42は社長「すばらしまじおk」により基本通信の実機検収合格・merge承認。検収対象head `c56c94958da34e0aa274fc102c7b944867460a78`、merge `60887b7721de8d84514e159a5a82c692f186ce94`。統合直後の検収対象との差は配送要求ファイルのみ。
+- 片側NoRoot Firewall ONの同一LANで双方向探索、B（OFF）→A（ON）の本文送信・ACK、Firewallによるipmsg認識を確認。A→Bは当初TCP接続タイムアウトだったが、社長がFirewallでWi-Fi通信を許可すると本文が到着。Firewallの通常の許可設定に従った基本通信の改善を合格とする。両側ON、ファイル転送、常駐受信、Wi-Fi復帰、全OSの実機回帰は未検収。追加製品修正は行わない。
+- [通常Release 0.6.1/code 8](https://github.com/xiaqui/ipmsg/releases/tag/ipmsg-v0.6.1)、APK `IPMessenger-v0.6.1.apk`、SHA-256 `1cc00ef724f4802d52072895d71475d8dc62d1b68ff95a2ac06beb4ac64a9314`、2,205,279 bytes。[配送run 48109905422](https://github.com/xiaqui/ipmsg/actions/runs/48109905422) の全job成功、tag/source一致、最終Android/Windows CI成功。直近正式APKとの署名互換照合も配送jobで成功。検収済みAPKをそのまま維持し、merge後の正式配送を再実行しない。
+- [承認・審査記録](https://github.com/xiaqui/ipmsg/pull/42#issuecomment-7524270633)。次の機能・未検収項目は別途指示待ち。
+
+---
+
 # NoRoot Firewall併用時のLAN経路修正（2026-12-09 JST、PR #42）
 
 基準main `3547b573`、作業開始head `99a32d6`、製品・配送差分の検証対象 `8166dd91416201ba76736ab6383d0c15097d7170`。公開0.6.0/code 7を基準に0.6.1/code 8へ更新。着手時点で0.6.1の通常・previewタグに衝突なし。
