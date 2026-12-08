@@ -15,7 +15,7 @@
 
 共有するのは増分、段階名、Firewallの許可／拒否／記録なしと操作の対応だけとする。診断全文・IP・端末名・本文は不要。Firewallの一覧に記録がないことだけでは許可／拒否を確定できない。
 
-**変更と検証**　Androidのネットワーク指定はVPN側の設定に依存するため、A/Bの非対称性だけを根拠に経路を変更しない。[Android VPNガイド](https://developer.android.com/develop/connectivity/vpn) を再確認した。今回の差分は調査記録のみ。機種・OS・VPN設定・新たな診断値は未確認。0.6.0/code 7を維持し、前回のAndroid・Windows CIを再利用する。
+**変更と検証**　Androidのネットワーク指定はVPN側の設定に依存するため、A/Bの非対称性だけを根拠に経路を変更しない。[Android VPNガイド](https://developer.android.com/develop/connectivity/vpn) を再確認した。今回の差分は調査記録のみ。機種・OS・VPN設定・新たな診断値は未確認。0.6.0/code 7を維持し、前回のAndroid・Windows CIを再利用する。調査head `1ccf11d` の独立レビュー（Codex `review`）で観察と仮説の区別、UDP/TCP/ACKの計数位置、追加確認の範囲と秘匿性を確認。P0〜P2の指摘なし。
 
 ---
 
