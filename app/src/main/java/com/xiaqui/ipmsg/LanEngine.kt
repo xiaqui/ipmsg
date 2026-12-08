@@ -327,6 +327,7 @@ class LanEngine(private val context: Context, private val store: Store,
         val discoveryRoute = outboundRoute()
         nets.forEach { network ->
             val destinationNetwork = discoveryRoute.select(listOf(network)).singleOrNull() ?: return@forEach
+            val links = cm.getLinkProperties(network)?.linkAddresses.orEmpty()
             runCatching {
                 DatagramSocket().use { socket ->
                     confirmRoute(discoveryRoute)
@@ -334,7 +335,7 @@ class LanEngine(private val context: Context, private val store: Store,
                     socket.broadcast = true
                     val targets = linkedMapOf<String, Boolean>()
                     if (discoveryRoute.vpn == null) targets["255.255.255.255"] = false
-                    cm.getLinkProperties(network)?.linkAddresses?.forEach { link ->
+                    links.forEach { link ->
                         val bytes = link.address.address
                         if(bytes.size == 4 && link.prefixLength in 1..30) {
                             val ip = bytes.fold(0L) { n,b -> (n shl 8) or (b.toLong() and 255) }
@@ -352,6 +353,9 @@ class LanEngine(private val context: Context, private val store: Store,
                             synchronized(socketGate) {
                                 if(running.get()) {
                                     confirmRoute(discoveryRoute)
+                                    if (network !in networks() || links != cm.getLinkProperties(network)?.linkAddresses.orEmpty()) {
+                                        throw java.io.IOException("LAN構成変更")
+                                    }
                                     socket.send(DatagramPacket(hello,hello.size,InetAddress.getByName(address),Protocol.PORT))
                                     diagnostics.udpSent(address,knownPeer)
                                 }
@@ -409,13 +413,14 @@ class LanEngine(private val context: Context, private val store: Store,
             var connected = false
             var stage = "TCP接続"
             val success = runCatching {
-                withConnection(network,route) { socket ->
+                withConnection(network,route,peer.host) { socket ->
                     socket.soTimeout = 5000
                     socket.connect(InetSocketAddress(peer.host,Protocol.PORT),3000)
                     connected = true
                     diagnostics.tcpConnected(peer.id)
                     require(running.get() && store.peers().any { it.id == peer.id && it.trusted })
                     stage = "本文送信"
+                    confirmDestination(network,route,peer.host)
                     check(store.writeIfPending(letter) {
                         Protocol.write(DataOutputStream(socket.getOutputStream()),request)
                     }) { "削除済みの送信記録" }
@@ -457,9 +462,10 @@ class LanEngine(private val context: Context, private val store: Store,
         nets.forEach { network ->
             if(!running.get()) throw IllegalStateException("stopped")
             try {
-                return withConnection(network,route) { socket ->
+                return withConnection(network,route,peer.host) { socket ->
                     socket.soTimeout=5000;socket.connect(InetSocketAddress(peer.host,Protocol.PORT),3000)
                     require(store.peers().any { it.id==peer.id&&it.trusted })
+                    confirmDestination(network,route,peer.host)
                     Protocol.write(DataOutputStream(socket.getOutputStream()),Protocol.seal(body,pair,Protocol.key(peer.key)))
                     val answer=Protocol.open(Protocol.read(DataInputStream(socket.getInputStream())),pair,Protocol.key(peer.key))
                     require(store.peers().any { it.id==peer.id&&it.trusted });answer
@@ -494,13 +500,21 @@ class LanEngine(private val context: Context, private val store: Store,
         } == true
         return if(activeIsVpn) "あり（既定経路）" else "あり（非既定）"
     }
-    private fun <T> withConnection(network: Network,route: LanOutboundRoute<Network>,action: (Socket) -> T): T {
-        confirmRoute(route)
+    private fun confirmDestination(network: Network,route: LanOutboundRoute<Network>,host: String) {
+        val eligible = reachableNetworks(host,networks())
+        if (!route.permits(outboundRoute(),eligible,network)) throw java.io.IOException("LAN経路変更")
+    }
+
+    private fun <T> withConnection(network: Network,route: LanOutboundRoute<Network>,host: String,action: (Socket) -> T): T {
+        confirmDestination(network,route,host)
         return network.socketFactory.createSocket().use { socket ->
             synchronized(socketGate) { check(running.get()); sockets.add(socket) }
             try {
                 val timeout = deadlines.schedule({ runCatching { socket.close() } },8,TimeUnit.SECONDS)
-                try { action(socket) } finally { timeout.cancel(false) }
+                try {
+                    confirmDestination(network,route,host)
+                    action(socket)
+                } finally { timeout.cancel(false) }
             } finally { sockets.remove(socket) }
         }
     }
@@ -572,4 +586,7 @@ internal data class LanOutboundRoute<T>(val vpn: T?, val usable: Boolean) {
         vpn != null -> listOf(vpn)
         else -> lan
     }
+
+    fun permits(current: LanOutboundRoute<T>, eligibleLan: List<T>, selected: T): Boolean =
+        this == current && selected in select(eligibleLan)
 }

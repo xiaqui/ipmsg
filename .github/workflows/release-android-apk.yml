@@ -132,13 +132,11 @@ jobs:
           grep -Fxq "sdkVersion:'23'" candidate-badging.txt
           previous=$(jq -ser '
             [.[][] | select(.draft == false and .prerelease == false)
-              | . as $release
-              | select(.tag_name | test("^ipmsg-v[0-9]+[.][0-9]+[.][0-9]+$"))
-              | .assets[] | select(.name == ("IPMessenger-" + ($release.tag_name | sub("^ipmsg-"; "")) + ".apk"))
-              | {tag: $release.tag_name, asset: .name, published: $release.published_at}]
-            | max_by(.published) // error("No published Android APK")' <<<"$releases")
-          previous_tag=$(jq -er .tag <<<"$previous")
-          previous_apk=$(jq -er .asset <<<"$previous")
+              | select(.tag_name | test("^ipmsg-v[0-9]+[.][0-9]+[.][0-9]+$"))]
+            | max_by(.published_at) // error("No published Android Release")' <<<"$releases")
+          previous_tag=$(jq -er .tag_name <<<"$previous")
+          previous_apk="IPMessenger-${previous_tag#ipmsg-}.apk"
+          jq -e --arg asset "$previous_apk" '[.assets[] | select(.name == $asset)] | length == 1' <<<"$previous" >/dev/null
           gh release download "$previous_tag" --repo "$GITHUB_REPOSITORY" --pattern "$previous_apk"
           "$tools/apksigner" verify --verbose --print-certs --min-sdk-version 23 "$previous_apk" > previous-signing.txt
           grep -Fxq 'Number of signers: 1' previous-signing.txt
@@ -146,7 +144,7 @@ jobs:
           previous_version=${previous_tag#ipmsg-v}
           previous_version_pattern=${previous_version//./\\.}
           previous_code=$(sed -n "s/^package: name='com\\.xiaqui\\.ipmsg' versionCode='\\([1-9][0-9]*\\)' versionName='$previous_version_pattern'.*/\\1/p" previous-badging.txt)
-          test "$EXPECTED_CODE" -gt "$previous_code"
+          test -n "$previous_code" && test "$EXPECTED_CODE" -gt "$previous_code"
       - name: Sign verified candidate
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}

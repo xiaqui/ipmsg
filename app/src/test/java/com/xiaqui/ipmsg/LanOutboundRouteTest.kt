@@ -1,6 +1,8 @@
 package com.xiaqui.ipmsg
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LanOutboundRouteTest {
@@ -16,5 +18,14 @@ class LanOutboundRouteTest {
 
     @Test fun unknownRouteKeepsTrafficPending() {
         assertEquals(emptyList<String>(), LanOutboundRoute<String>(null, false).select(listOf("wifi")))
+    }
+    @Test fun queuedTrafficStopsWhenVpnChangesOrLanBecomesIneligible() {
+        val wifi = listOf("wifi")
+        val route = LanOutboundRoute("vpn", true)
+        assertTrue(route.permits(route, wifi, "vpn"))
+        assertFalse(route.permits(route, emptyList(), "vpn"))
+        assertFalse(route.permits(route, wifi, "wifi"))
+        assertFalse(route.permits(LanOutboundRoute("newVpn", true), wifi, "vpn"))
+        assertFalse(route.permits(LanOutboundRoute(null, true), wifi, "vpn"))
     }
 }
