@@ -149,6 +149,21 @@ class LanEngine(private val context: Context, private val store: Store,
         LanNetworkPolicy.parseIpv4(host)?.let { address ->
             candidates.filter { onNetwork(address,it) }
         }.orEmpty()
+    private fun outboundRoute(): LanOutboundRoute<Network> {
+        val active = cm.activeNetwork
+        val capabilities = active?.let(cm::getNetworkCapabilities)
+        val visibleVpn = active == null && cm.allNetworks.any { network ->
+            cm.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+        }
+        return LanOutboundRoute(
+            vpn = active?.takeIf { capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true },
+            usable = if (active == null) !visibleVpn else capabilities != null
+        )
+    }
+
+    private fun confirmRoute(route: LanOutboundRoute<Network>) {
+        if (outboundRoute() != route) throw java.io.IOException("LAN経路変更")
+    }
     private fun expirePeersOutside(prefixes: Set<String>, reason: String) {
         if(prefixes.isEmpty()) return
         val expired=store.peers().filter { it.seen > 0 &&
@@ -309,11 +324,16 @@ class LanEngine(private val context: Context, private val store: Store,
         }
         val hello = Protocol.hello(prefs.getString("name",android.os.Build.MODEL)!!,pair,System.currentTimeMillis())
         val peerSnapshot = store.peers()
+        val discoveryRoute = outboundRoute()
         nets.forEach { network ->
+            val destinationNetwork = discoveryRoute.select(listOf(network)).singleOrNull() ?: return@forEach
             runCatching {
                 DatagramSocket().use { socket ->
-                    network.bindSocket(socket); socket.broadcast = true
-                    val targets = linkedMapOf("255.255.255.255" to false)
+                    confirmRoute(discoveryRoute)
+                    destinationNetwork.bindSocket(socket)
+                    socket.broadcast = true
+                    val targets = linkedMapOf<String, Boolean>()
+                    if (discoveryRoute.vpn == null) targets["255.255.255.255"] = false
                     cm.getLinkProperties(network)?.linkAddresses?.forEach { link ->
                         val bytes = link.address.address
                         if(bytes.size == 4 && link.prefixLength in 1..30) {
@@ -330,13 +350,16 @@ class LanEngine(private val context: Context, private val store: Store,
                     targets.forEach { (address,knownPeer) ->
                         runCatching {
                             synchronized(socketGate) {
-                                if(running.get()) socket.send(DatagramPacket(hello,hello.size,InetAddress.getByName(address),Protocol.PORT))
+                                if(running.get()) {
+                                    confirmRoute(discoveryRoute)
+                                    socket.send(DatagramPacket(hello,hello.size,InetAddress.getByName(address),Protocol.PORT))
+                                    diagnostics.udpSent(address,knownPeer)
+                                }
                             }
-                        }.onSuccess { diagnostics.udpSent(address,knownPeer) }
-                            .onFailure { diagnostics.network("UDP送信失敗",address+" "+it.javaClass.simpleName) }
+                        }.onFailure { diagnostics.network("UDP送信失敗",address+" "+it.javaClass.simpleName) }
                     }
                 }
-            }
+            }.onFailure { diagnostics.network("UDP準備失敗",it.javaClass.simpleName) }
         }
         val now = System.currentTimeMillis()
         val peers = store.peers()
@@ -350,23 +373,24 @@ class LanEngine(private val context: Context, private val store: Store,
                 try {
                     val currentNow=System.currentTimeMillis()
                     val activeNetworks=networks()
+                    val route=outboundRoute()
                     val due=LanRetryPolicy.select(store.pending(currentNow),store.peers(),currentNow,16) {
-                        reachableNetworks(it,activeNetworks).isNotEmpty()
+                        route.select(reachableNetworks(it,activeNetworks)).isNotEmpty()
                     }.map { candidate -> DeliveryAttempt(candidate.letter,candidate.peer,
-                        reachableNetworks(candidate.peer.host,activeNetworks),candidate.offlineFallback) }
+                        route.select(reachableNetworks(candidate.peer.host,activeNetworks)),candidate.offlineFallback) }
                     due.forEach { attempt ->
                         if(!running.get()) return@execute
                         if(store.peers().any { it.id == attempt.peer.id && it.trusted }) {
                             store.attempted(attempt.letter,System.currentTimeMillis())
-                            runCatching { send(attempt.letter,attempt.peer,attempt.networks,attempt.offlineFallback) }
+                            runCatching { send(attempt.letter,attempt.peer,attempt.networks,attempt.offlineFallback,route) }
                         }
                     }
                     store.dueTransfers(currentNow,2).forEach { transfer ->
                         if(!running.get()) return@execute
                         val peer=store.peers().find { it.id==transfer.peer&&it.trusted } ?: return@forEach
-                        val reachable=reachableNetworks(peer.host,activeNetworks)
+                        val reachable=route.select(reachableNetworks(peer.host,activeNetworks))
                         if(reachable.isNotEmpty()) fileManager.process(transfer,peer) { body ->
-                            exchangeFile(peer,reachable,body)
+                            exchangeFile(peer,reachable,body,route)
                         }
                     }
                 } finally { sending.set(false) }
@@ -374,7 +398,7 @@ class LanEngine(private val context: Context, private val store: Store,
         }
     }
 
-    private fun send(letter: Letter,peer: Peer,nets: List<Network>,offlineFallback: Boolean) {
+    private fun send(letter: Letter,peer: Peer,nets: List<Network>,offlineFallback: Boolean,route: LanOutboundRoute<Network>) {
         val recipient = Protocol.key(peer.key)
         val request = Protocol.seal(JSONObject().put("type","TEXT").put("id",letter.id)
             .put("body",letter.body),pair,recipient)
@@ -385,7 +409,7 @@ class LanEngine(private val context: Context, private val store: Store,
             var connected = false
             var stage = "TCP接続"
             val success = runCatching {
-                withConnection(network) { socket ->
+                withConnection(network,route) { socket ->
                     socket.soTimeout = 5000
                     socket.connect(InetSocketAddress(peer.host,Protocol.PORT),3000)
                     connected = true
@@ -428,12 +452,12 @@ class LanEngine(private val context: Context, private val store: Store,
         } else fileManager.handle(peer,body)
         Protocol.write(DataOutputStream(socket.getOutputStream()),Protocol.seal(response,pair,Protocol.key(peer.key)))
     }
-    private fun exchangeFile(peer:Peer,nets:List<Network>,body:JSONObject):JSONObject {
+    private fun exchangeFile(peer:Peer,nets:List<Network>,body:JSONObject,route: LanOutboundRoute<Network>):JSONObject {
         var failure:Throwable?=null
         nets.forEach { network ->
             if(!running.get()) throw IllegalStateException("stopped")
             try {
-                return withConnection(network) { socket ->
+                return withConnection(network,route) { socket ->
                     socket.soTimeout=5000;socket.connect(InetSocketAddress(peer.host,Protocol.PORT),3000)
                     require(store.peers().any { it.id==peer.id&&it.trusted })
                     Protocol.write(DataOutputStream(socket.getOutputStream()),Protocol.seal(body,pair,Protocol.key(peer.key)))
@@ -470,14 +494,16 @@ class LanEngine(private val context: Context, private val store: Store,
         } == true
         return if(activeIsVpn) "あり（既定経路）" else "あり（非既定）"
     }
-    private fun <T> withConnection(network: Network,action: (Socket) -> T): T =
-        network.socketFactory.createSocket().use { socket ->
+    private fun <T> withConnection(network: Network,route: LanOutboundRoute<Network>,action: (Socket) -> T): T {
+        confirmRoute(route)
+        return network.socketFactory.createSocket().use { socket ->
             synchronized(socketGate) { check(running.get()); sockets.add(socket) }
             try {
                 val timeout = deadlines.schedule({ runCatching { socket.close() } },8,TimeUnit.SECONDS)
                 try { action(socket) } finally { timeout.cancel(false) }
             } finally { sockets.remove(socket) }
         }
+    }
     fun close() {
         synchronized(networkReconcileGate) { networkReconcileGate.next(); running.set(false) }
         synchronized(socketGate) {
@@ -536,3 +562,14 @@ internal class NetworkReconcileGate {
 }
 
 
+
+
+// Keep LAN destination eligibility independent of the socket's network. Selecting
+// the active VPN itself pins the tunnel for the socket's lifetime.
+internal data class LanOutboundRoute<T>(val vpn: T?, val usable: Boolean) {
+    fun select(lan: List<T>): List<T> = when {
+        !usable || lan.isEmpty() -> emptyList()
+        vpn != null -> listOf(vpn)
+        else -> lan
+    }
+}
